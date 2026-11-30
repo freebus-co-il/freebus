@@ -40,6 +40,9 @@ export interface FixtureServerOptions {
   footpathMaxMeters?: number;
   realtime?: ServerDeps["realtime"];
   valhalla?: unknown;
+  /** `false` leaves the index unbuilt, for a route's 503 `index_not_ready`.
+   *  Default true. */
+  build?: boolean;
 }
 
 export interface FixtureServer {
@@ -74,7 +77,7 @@ export async function serveFixture(opts: FixtureServerOptions = {}): Promise<Fix
       ? { footpaths: { client: VALHALLA_DOWN, options, cacheDir: join(dir, "cache") } }
       : {}),
   });
-  await index.rebuild();
+  if (opts.build !== false) await index.rebuild();
 
   const app = await buildServer({
     index,
