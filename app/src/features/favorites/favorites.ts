@@ -89,6 +89,23 @@ export function toggleFavorite(items: readonly Favorite[], favorite: Favorite): 
 }
 
 /**
+ * Moves one favorite within a subset of the list (the kinds one view shows),
+ * from position `from` to `to` among those `keys`. The favorites outside the
+ * subset keep their places, so reordering the stations a widget shows never
+ * shuffles the lines it hides. Keys not saved are ignored.
+ */
+export function moveFavorite(items: readonly Favorite[], keys: readonly string[], from: number, to: number): Favorite[] {
+  const saved = new Map(items.map((item) => [favoriteKey(item), item]));
+  const subset = keys.filter((key) => saved.has(key));
+  const [moved] = subset.splice(from, 1);
+  if (moved === undefined) return [...items];
+  subset.splice(Math.min(Math.max(to, 0), subset.length), 0, moved);
+  const inSubset = new Set(subset);
+  let next = 0;
+  return items.map((item) => (inSubset.has(favoriteKey(item)) ? saved.get(subset[next++]!)! : item));
+}
+
+/**
  * Replaces a saved favorite's snapshot with a fresher one, in place.
  *
  * Returns the SAME array when nothing changed (not saved, or saved with the

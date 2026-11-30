@@ -1,4 +1,5 @@
-import type { ComponentType } from 'react';
+import type { ComponentType, RefObject } from 'react';
+import type { ScrollView } from 'react-native-gesture-handler';
 
 import type { IconName } from '@/design-system';
 import type { SelectedPlace } from '@/lib/place';
@@ -38,7 +39,16 @@ export type HomeWidgetOptions<O> = {
   summaryKey: (options: O) => string;
   /** The options page's sections, drawn inside the generic settings page,
    *  which supplies the header and the scrolling. */
-  Editor: ComponentType<{ value: O; onChange: (next: O) => void }>;
+  Editor: ComponentType<HomeWidgetEditorProps<O>>;
+};
+
+export type HomeWidgetEditorProps<O> = {
+  value: O;
+  onChange: (next: O) => void;
+  /** For an editor with draggable rows (`ReorderableRows`): the page's scroll
+   *  view, and a switch that holds it still while a row is dragged. */
+  scrollRef: RefObject<ScrollView | null>;
+  onDragChange: (dragging: boolean) => void;
 };
 
 export type HomeWidgetDefinition<O = undefined> = {
