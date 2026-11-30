@@ -19,7 +19,8 @@ import { addDaysYmd, israelIso } from '@/lib/israel-time';
 
 import { formatMinutes } from './date-time-sheet';
 import { anchorFor, arrivesFirstId } from './journey-facts';
-import { anchorOffset } from './row-offsets';
+import { isolateName } from './station-names';
+import { anchorOffset, listIdentity, rowLayoutsFor, type RowLayoutStore } from './row-offsets';
 import { NowPill } from './now-pill';
 import type { StationField, StationRef, TrainTimeMode } from './train-search-context';
 import { TrainJourneyRow } from './train-journey-row';
@@ -110,28 +111,31 @@ export function TrainJourneyList(props: TrainJourneyListProps) {
   }, [queryKey]);
   // The anchor is aimed at its measured top, and aimed again as the rows
   // above it finish laying out (each one can move it), until the list
-  // settles or the rider takes over.
-  const rowLayouts = useRef(new Map<number, { y: number; height: number }>());
+  // settles or the rider takes over. Measurements belong to one list (one
+  // pair on one day, see `listIdentity`): the list remounts when that
+  // changes, so no offset of the previous list's rows can survive into it.
+  const listKey = listIdentity(from?.id ?? null, to?.id ?? null, dateYmd);
+  const layouts = useRef<RowLayoutStore | null>(null);
+  const rowsOf = (list: string) => {
+    layouts.current = rowLayoutsFor(layouts.current, list);
+    return layouts.current.rows;
+  };
   const pendingAnchor = useRef<number | null>(null);
+  /** Aims only once the anchor row's own layout in THIS list has arrived. */
   function applyAnchor() {
     const index = pendingAnchor.current;
     if (index === null) return;
-    const offset = anchorOffset(rowLayouts.current, index);
+    const offset = anchorOffset(rowsOf(listKey), index);
     if (offset !== null) listRef.current?.scrollToOffset({ offset, animated: false });
-    else scrollTo(index, false);
   }
+  // Stable per list, so the cells (context consumers) do not all re-render
+  // on every tick of the clock.
   const onRowLayout = useCallback((index: number, y: number, height: number) => {
-    rowLayouts.current.set(index, { y, height });
+    rowsOf(listKey).set(index, { y, height });
     const anchorIndex = pendingAnchor.current;
-    if (anchorIndex !== null && index <= anchorIndex) {
-      pending.current.push(setTimeout(applyAnchor, 0));
-    }
+    if (anchorIndex !== null && index <= anchorIndex) later(applyAnchor, 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  // Rows of another day are other rows.
-  useEffect(() => {
-    rowLayouts.current.clear();
-  }, [query.data]);
+  }, [listKey]);
   useEffect(() => () => {
     pendingAnchor.current = null;
   }, [queryKey]);
@@ -145,10 +149,15 @@ export function TrainJourneyList(props: TrainJourneyListProps) {
     pendingAnchor.current = target;
     later(applyAnchor, 0);
     later(() => {
+      // A row that never laid out (it should, it is rendered on the first
+      // pass) falls back to the list's own estimate rather than no scroll.
+      if (pendingAnchor.current !== null && anchorOffset(rowsOf(listKey), pendingAnchor.current) === null) {
+        scrollTo(pendingAnchor.current, false);
+      }
       pendingAnchor.current = null;
     }, ANCHOR_SETTLE_MS);
     AccessibilityInfo.announceForAccessibility(
-      t('trains.a11yShowing', { from: from.name, to: to.name, day: formatCalendarDay(dateYmd) }),
+      t('trains.a11yShowing', { from: isolateName(from.name), to: isolateName(to.name), day: formatCalendarDay(dateYmd) }),
     );
   });
 
@@ -276,6 +285,7 @@ export function TrainJourneyList(props: TrainJourneyListProps) {
       <RowLayoutContext.Provider value={onRowLayout}>
       <FlatList
         ref={listRef}
+        key={listKey}
         CellRendererComponent={MeasuredCell}
         onScrollBeginDrag={() => {
           pendingAnchor.current = null;

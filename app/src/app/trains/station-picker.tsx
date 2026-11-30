@@ -12,6 +12,7 @@ import {
 } from '@/design-system';
 import { PairTitle } from '@/features/trains/pair-title';
 import { filterStations } from '@/features/trains/station-filter';
+import { isolateName, localizedPair } from '@/features/trains/station-names';
 import { useTrainPairs } from '@/features/trains/train-pairs-context';
 import { useTrainSearch, type StationField, type StationRef } from '@/features/trains/train-search-context';
 import { useNearestRailStation } from '@/features/trains/use-nearest-station';
@@ -71,7 +72,7 @@ export default function TrainStationPickerScreen() {
         subtitle={isOther ? t('trains.pickSwapsHint') : undefined}
         accessory={isMine ? 'check' : 'none'}
         selected={isMine}
-        accessibilityLabel={isOther ? t('trains.a11ySwapStation', { station: station.name }) : undefined}
+        accessibilityLabel={isOther ? t('trains.a11ySwapStation', { station: isolateName(station.name) }) : undefined}
         onPress={() => pick({ id: station.stopId, name: station.name })}
       />
     );
@@ -131,12 +132,12 @@ export default function TrainStationPickerScreen() {
               )}
               {pairs.saved.length > 0 && (
                 <ListSection title={t('trains.savedRoutes')}>
-                  {pairs.saved.map((p) => (
+                  {pairs.saved.map((stored) => localizedPair(stored, stations.data)).map((p) => (
                     <ListRow
                       key={`${p.fromId}|${p.toId}`}
                       leading={<LeadingIcon><Icon name="starFill" size="sm" /></LeadingIcon>}
                       title={<PairTitle from={p.fromName} to={p.toName} />}
-                      accessibilityLabel={t('trains.a11ySavedRoute', { route: t('trains.routeName', { from: p.fromName, to: p.toName }) })}
+                      accessibilityLabel={t('trains.a11ySavedRoute', { route: t('trains.routeName', { from: isolateName(p.fromName), to: isolateName(p.toName) }) })}
                       onPress={() => {
                         search.setStations({ id: p.fromId, name: p.fromName }, { id: p.toId, name: p.toName });
                         close();

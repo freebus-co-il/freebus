@@ -95,12 +95,20 @@ export default function TrainsScreen() {
   const answered = query.isSuccess && query.data.from.stopId === search.from?.id && query.data.to.stopId === search.to?.id;
   const viewedPair = answered ? pair : null;
   const viewedKey = viewedPair === null ? null : `${viewedPair.fromId}>${viewedPair.toId}`;
+  // The dwell counts only while this screen is in front: a station list
+  // sliding up over it (the To picker after a new From) cancels it, and the
+  // count starts again on return.
+  const [focused, setFocused] = useState(true);
+  useFocusEffect(useCallback(() => {
+    setFocused(true);
+    return () => setFocused(false);
+  }, []));
   useEffect(() => {
-    if (viewedPair === null) return;
+    if (viewedPair === null || !focused) return;
     const timer = setTimeout(() => recordOnce(viewedPair), RECENT_DWELL_MS);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [viewedKey]);
+  }, [viewedKey, focused]);
 
   // A bare open (or a return) on a later day than the search was made shows
   // today, not yesterday's list; see `refreshDay`.

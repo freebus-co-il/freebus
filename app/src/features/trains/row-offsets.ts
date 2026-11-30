@@ -12,3 +12,21 @@ export function anchorOffset(layouts: RowLayouts, index: number): number | null 
   if (index <= 0) return 0;
   return layouts.get(index)?.y ?? null;
 }
+
+/**
+ * Which list a set of row measurements belongs to: one pair of stations on
+ * one day. A change of time or mode re-aims within the same rows, so it keeps
+ * them; a new pair or day is other rows, so it starts from none.
+ */
+export function listIdentity(fromId: string | null, toId: string | null, dateYmd: string): string {
+  return `${fromId ?? ''}>${toId ?? ''}@${dateYmd}`;
+}
+
+/** The measured rows of one list (see `listIdentity`). */
+export type RowLayoutStore = { list: string; rows: Map<number, { y: number; height: number }> };
+
+/** The store for `list`: the same one while the list is the same, a fresh,
+ *  empty one the moment it is another list. */
+export function rowLayoutsFor(store: RowLayoutStore | null, list: string): RowLayoutStore {
+  return store !== null && store.list === list ? store : { list, rows: new Map() };
+}

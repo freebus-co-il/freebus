@@ -158,7 +158,7 @@ test('picking the station already in the other field swaps the two', async () =>
   await screen.findByRole('header', { name: formatCalendarDay(today) });
 
   await fireEvent.press(screen.getByRole('button', { name: 'From: Tel Aviv Savidor Center' }));
-  const swapRow = await screen.findAllByRole('button', { name: 'Haifa Center HaShmona, already chosen as the other station. Picking it swaps the two.' });
+  const swapRow = await screen.findAllByRole('button', { name: '\u2068Haifa Center HaShmona\u2069, already chosen as the other station. Picking it swaps the two.' });
   await fireEvent.press(swapRow[0]!);
 
   expect(await screen.findByRole('button', { name: 'From: Haifa Center HaShmona' })).toBeTruthy();
@@ -231,4 +231,16 @@ test('from an empty search, picking From opens the To list straight away', async
 
   expect(await screen.findByRole('button', { name: 'From: Tel Aviv Savidor Center' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'To: Haifa Center HaShmona' })).toBeTruthy();
+});
+
+test('time spent on the station list does not count toward recording a route', async () => {
+  days[today] = [soon];
+  await open(`/trains?from=${SAVIDOR.stopId}&to=${HAIFA.stopId}`);
+  await screen.findByRole('header', { name: formatCalendarDay(today) });
+
+  await fireEvent.press(screen.getByRole('button', { name: 'From: Tel Aviv Savidor Center' }));
+  await screen.findByPlaceholderText('Departure station');
+  await waitPastDwell();
+
+  expect(await storedRecent()).toEqual([]);
 });
