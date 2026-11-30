@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import {
-  EMPTY_FAVORITES, isFavorite, parseStoredFavorites, refreshFavorite, serializeFavorites, toggleFavorite,
+  EMPTY_FAVORITES, isFavorite, moveFavorite, parseStoredFavorites, refreshFavorite, serializeFavorites, toggleFavorite,
   type Favorite, type FavoritesState,
 } from './favorites';
 
@@ -54,6 +54,13 @@ function useFavoritesState() {
     setState((current) => ({ ...current, items: refreshFavorite(current.items, favorite) }));
   }
 
+  /** Moves one favorite among `keys` (the ones a view shows); see `moveFavorite`. */
+  function move(keys: readonly string[], from: number, to: number) {
+    if (from === to) return;
+    markDirty();
+    setState((current) => ({ ...current, items: moveFavorite(current.items, keys, from, to) }));
+  }
+
   function markWidgetOffered() {
     markDirty();
     setState((current) => ({ ...current, widgetOffered: true }));
@@ -65,6 +72,7 @@ function useFavoritesState() {
     isFavorite: (favorite: Favorite) => isFavorite(state.items, favorite),
     toggle,
     refresh,
+    move,
     markWidgetOffered,
   };
 }

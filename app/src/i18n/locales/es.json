@@ -645,7 +645,29 @@
     "position": "{{index}} de {{count}}",
     "unknown": "Este widget no tiene opciones.",
     "favoritesTitle": "Favoritos",
-    "favoritesDescription": "Tus estaciones guardadas y líneas fijadas, con sus próximas salidas"
+    "favoritesDescription": "Tus estaciones y líneas guardadas, con sus próximas salidas",
+    "favoritesShowTitle": "Mostrar",
+    "favoritesShowFooter": "Una línea guardada no tiene una sola parada, así que abre la página de la línea en lugar de una cuenta atrás.",
+    "favoritesKind": {
+      "station": "Estaciones",
+      "stationHint": "Cada estación guardada con sus próximas salidas",
+      "stopLine": "Líneas fijadas",
+      "stopLineHint": "Una línea en una parada, con cuenta atrás",
+      "line": "Líneas",
+      "lineHint": "Tus líneas guardadas, a un toque de su recorrido y paradas"
+    },
+    "favoritesKinds": {
+      "all": "Estaciones, líneas fijadas y líneas",
+      "station": "Estaciones",
+      "stopLine": "Líneas fijadas",
+      "line": "Líneas",
+      "station_stopLine": "Estaciones y líneas fijadas",
+      "station_line": "Estaciones y líneas",
+      "stopLine_line": "Líneas fijadas y líneas"
+    },
+    "favoritesOrderTitle": "Orden",
+    "favoritesOrderFooter": "Arrastra para reordenar, o mantén pulsada una fila. Las pestañas Estaciones y Líneas muestran los favoritos en el mismo orden.",
+    "favoritesOrderEmpty": "Aún no hay favoritos de estos tipos."
   },
   "feedback": {
     "title": "Comentarios",
@@ -661,6 +683,7 @@
   "favorites": {
     "title": "Favoritos",
     "emptyHome": "Marca una estación con una estrella, o fija una línea en una estación, y sus próximas salidas aparecerán aquí.",
+    "emptyFiltered": "Ninguno de tus favoritos es de los tipos que muestra este widget. Cámbialo en sus opciones.",
     "removeHint": "Mantén pulsado un favorito para quitarlo.",
     "removeTitle": "¿Quitar {{name}} de favoritos?",
     "remove": "Quitar",

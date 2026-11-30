@@ -4,19 +4,21 @@ import { Alert, StyleSheet, View } from 'react-native';
 
 import { STATION_BOARD_LIMIT, useStopDepartures } from '@/api/departures';
 import { useRealtimeAvailable } from '@/api/meta';
-import { LineBadge } from '@/components/line-badge';
-import { StationIcon, stationKindOf } from '@/components/station-icon';
 import { ListRow, ListSection, Space, Text } from '@/design-system';
 import {
-  stopLineDepartures, type Favorite, type FavoriteStation, type FavoriteStopLine,
+  favoriteKey, stopLineDepartures, type Favorite, type FavoriteLine, type FavoriteStation, type FavoriteStopLine,
 } from '@/features/favorites/favorites';
 import { useFavorites } from '@/features/favorites/favorites-context';
 import { DepartureCountdown } from '@/features/nearby/departure-entry';
 import { DEPARTURES_PER_STATION, DepartureLine } from '@/features/nearby/departure-line';
-import { formatHeadsign } from '@/features/results/itinerary-facts';
 import { lineKey } from '@/features/stations/station-line';
 import { useNow } from '@/hooks/use-now';
 import { hapticGestureRecognised } from '@/lib/haptics';
+
+import type { HomeWidgetContext } from '../../registry';
+
+import { FavoriteLeading, favoriteName, favoriteTitles } from './favorite-identity';
+import { DEFAULT_FAVORITES_OPTIONS, shownFavorites, type FavoritesWidgetOptions } from './favorites-options';
 
 /** Departures a pinned line shows: the next one, and the one after it to
  *  plan by if the first is too close to make. */
@@ -50,8 +52,8 @@ function StationFavoriteRow({ favorite, lang, showLive, now }: {
   return (
     <ListRow
       onPress={() => router.push({ pathname: '/station/[stopId]', params: { stopId: favorite.stopId, name: favorite.name } })}
-      onLongPress={() => confirmRemove(favorite, favorite.name)}
-      leading={<StationIcon kind={stationKindOf(favorite)} />}
+      onLongPress={() => confirmRemove(favorite, favoriteName(favorite))}
+      leading={<FavoriteLeading favorite={favorite} />}
       title={<Text variant="callout" emphasized numberOfLines={1}>{favorite.name}</Text>}
       subtitle={departures.length > 0 ? <DepartureLine departures={departures} showLive={showLive} now={now} /> : undefined}
       accessory="chevron"
@@ -70,8 +72,7 @@ function StopLineFavoriteRow({ favorite, lang, showLive, now }: {
   const { data, isLoading } = useStopDepartures(favorite.stopId, STATION_BOARD_LIMIT, lang);
   const departures = stopLineDepartures(data?.departures ?? [], favorite).slice(0, STOP_LINE_DEPARTURES);
   const confirmRemove = useConfirmRemove();
-  const towards = favorite.headsign.trim() === '' ? '' : formatHeadsign(favorite.headsign);
-  const title = towards === '' ? favorite.stopName : t('line.direction', { name: towards });
+  const { title, subtitle } = favoriteTitles(t, favorite);
 
   return (
     <ListRow
@@ -79,10 +80,10 @@ function StopLineFavoriteRow({ favorite, lang, showLive, now }: {
         pathname: '/station/[stopId]',
         params: { stopId: favorite.stopId, name: favorite.stopName, line: lineKey(favorite) },
       })}
-      onLongPress={() => confirmRemove(favorite, `${favorite.shortName ?? ''} ${favorite.stopName}`.trim())}
-      leading={<LineBadge route={favorite} />}
+      onLongPress={() => confirmRemove(favorite, favoriteName(favorite))}
+      leading={<FavoriteLeading favorite={favorite} />}
       title={<Text variant="callout" emphasized numberOfLines={1}>{title}</Text>}
-      subtitle={towards === '' ? undefined : favorite.stopName}
+      subtitle={subtitle}
       trailing={
         departures.length > 0 ? (
           <View style={styles.times}>
@@ -104,47 +105,74 @@ function StopLineFavoriteRow({ favorite, lang, showLive, now }: {
   );
 }
 
+/** A saved line has no one stop to count down to, so its row is a shortcut
+ *  to the line's page: its route and stops, and the next departures there. */
+function LineFavoriteRow({ favorite }: { favorite: FavoriteLine }) {
+  const { t } = useTranslation();
+  const confirmRemove = useConfirmRemove();
+  return (
+    <ListRow
+      onPress={() => router.push({ pathname: '/line/[lineCode]', params: { lineCode: favorite.lineCode } })}
+      onLongPress={() => confirmRemove(favorite, favoriteName(favorite))}
+      leading={<FavoriteLeading favorite={favorite} />}
+      title={<Text variant="callout" emphasized numberOfLines={1}>{favoriteTitles(t, favorite).title}</Text>}
+      accessory="chevron"
+    />
+  );
+}
+
 /**
- * The rider's saved stations and pinned lines, each with its next departures,
- * so the stop they check every morning needs no taps at all. Saved lines are
- * not here: a line has no one stop to count down to (the Lines tab lists them).
+ * The rider's favorites, the kinds they chose on the widget's options page
+ * (stations and pinned lines unless they said otherwise), in the order they
+ * arranged there. Stations and pinned lines carry their next departures, so
+ * the stop they check every morning needs no taps at all.
  *
  * Only on the page once the rider has saved something (see
  * `useFavoriteToggle`) or added it themselves; with nothing to show, it says
  * how to fill it rather than vanishing from a page the rider put it on.
  */
-export function FavoritesWidget() {
+export function FavoritesWidget({ options = DEFAULT_FAVORITES_OPTIONS }: {
+  options?: FavoritesWidgetOptions;
+  context?: HomeWidgetContext;
+}) {
   const { t, i18n } = useTranslation();
   const showLive = useRealtimeAvailable();
   const now = useNow();
   const { items } = useFavorites();
-  const shown = items.filter(
-    (item): item is FavoriteStation | FavoriteStopLine => item.kind === 'station' || item.kind === 'stopLine',
-  );
+  const shown = shownFavorites(items, options);
 
   if (shown.length === 0) {
     return (
       <ListSection title={t('favorites.title')}>
-        <ListRow title={<Text variant="subheadline" color="textSecondary">{t('favorites.emptyHome')}</Text>} />
+        <ListRow
+          title={
+            <Text variant="subheadline" color="textSecondary">
+              {t(items.length === 0 ? 'favorites.emptyHome' : 'favorites.emptyFiltered')}
+            </Text>
+          }
+        />
       </ListSection>
     );
   }
 
   return (
     <ListSection title={t('favorites.title')} footer={t('favorites.removeHint')}>
-      {shown.map((item) => (item.kind === 'station' ? (
-        <StationFavoriteRow key={`s:${item.stopId}`} favorite={item} lang={i18n.language} showLive={showLive} now={now} />
-      ) : (
-        <StopLineFavoriteRow
-          key={`l:${item.stopId}:${item.lineCode}:${item.lineDirection}`}
-          favorite={item}
-          lang={i18n.language}
-          showLive={showLive}
-          now={now}
-        />
-      )))}
+      {shown.map((item) => <FavoriteRow key={favoriteKey(item)} favorite={item} lang={i18n.language} showLive={showLive} now={now} />)}
     </ListSection>
   );
+}
+
+function FavoriteRow({ favorite, lang, showLive, now }: {
+  favorite: Favorite; lang: string; showLive: boolean; now: Date;
+}) {
+  switch (favorite.kind) {
+    case 'station':
+      return <StationFavoriteRow favorite={favorite} lang={lang} showLive={showLive} now={now} />;
+    case 'stopLine':
+      return <StopLineFavoriteRow favorite={favorite} lang={lang} showLive={showLive} now={now} />;
+    case 'line':
+      return <LineFavoriteRow favorite={favorite} />;
+  }
 }
 
 const styles = StyleSheet.create({

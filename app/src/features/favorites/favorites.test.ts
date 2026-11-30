@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
-  EMPTY_FAVORITES, favoriteKey, favoriteLineKeysAt, favoritesFirst, isFavorite, isFavoriteDeparture, parseStoredFavorites, refreshFavorite, serializeFavorites,
+  EMPTY_FAVORITES, favoriteKey, favoriteLineKeysAt, favoritesFirst, isFavorite, isFavoriteDeparture, moveFavorite, parseStoredFavorites, refreshFavorite, serializeFavorites,
   stopLineDepartures, toggleFavorite, type Favorite, type FavoriteStopLine,
 } from './favorites';
 
@@ -112,4 +112,17 @@ test('isFavoriteDeparture marks a pinned line only going the pinned way at the p
 
 test('favoritesFirst moves favorites to the front and keeps both groups in order', () => {
   assert.deepEqual(favoritesFirst([1, 2, 3, 4, 5], (n) => n % 2 === 0), [2, 4, 1, 3, 5]);
+});
+
+test('moveFavorite reorders within the shown kinds and leaves the hidden ones in place', () => {
+  // Stations 1, 2, 3 shown; the line between them hidden. Station 3 moves to the top.
+  const items = [station('1'), line('9'), station('2'), station('3')];
+  const shown = ['station:1', 'station:2', 'station:3'];
+  const moved = moveFavorite(items, shown, 2, 0);
+  assert.deepEqual(moved.map(favoriteKey), ['station:3', 'line:9', 'station:1', 'station:2']);
+});
+
+test('moveFavorite with an index outside the shown list changes nothing', () => {
+  const items = [station('1'), station('2')];
+  assert.deepEqual(moveFavorite(items, ['station:1', 'station:2'], 5, 0).map(favoriteKey), ['station:1', 'station:2']);
 });

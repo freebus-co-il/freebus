@@ -614,7 +614,29 @@
     "position": "{{index}} of {{count}}",
     "unknown": "This widget has no options.",
     "favoritesTitle": "Favorites",
-    "favoritesDescription": "Your saved stations and pinned lines, with their next departures"
+    "favoritesDescription": "Your saved stations and lines, with their next departures",
+    "favoritesShowTitle": "Show",
+    "favoritesShowFooter": "Saved lines have no one stop, so they open the line's page instead of counting down.",
+    "favoritesKind": {
+      "station": "Stations",
+      "stationHint": "Each saved station with its next departures",
+      "stopLine": "Pinned lines",
+      "stopLineHint": "One line at one stop, counting down",
+      "line": "Lines",
+      "lineHint": "Your saved lines, a tap away from their route and stops"
+    },
+    "favoritesKinds": {
+      "all": "Stations, pinned lines and lines",
+      "station": "Stations",
+      "stopLine": "Pinned lines",
+      "line": "Lines",
+      "station_stopLine": "Stations and pinned lines",
+      "station_line": "Stations and lines",
+      "stopLine_line": "Pinned lines and lines"
+    },
+    "favoritesOrderTitle": "Order",
+    "favoritesOrderFooter": "Drag to reorder, or touch and hold a row. The Stations and Lines tabs list favorites in the same order.",
+    "favoritesOrderEmpty": "No favorites of these kinds yet."
   },
   "feedback": {
     "title": "Feedback",
@@ -630,6 +652,7 @@
   "favorites": {
     "title": "Favorites",
     "emptyHome": "Star a station, or pin a line at a station, and its next departures show up here.",
+    "emptyFiltered": "None of your favorites are of the kinds this widget shows. Change that in its options.",
     "removeHint": "Touch and hold a favorite to remove it.",
     "removeTitle": "Remove {{name}} from favorites?",
     "remove": "Remove",

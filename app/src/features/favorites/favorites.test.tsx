@@ -8,7 +8,7 @@ import { FavoritesWidget } from '@/features/home-widgets/widgets/favorites/favor
 import { useHomeLayout } from '@/features/home-widgets/use-home-widgets';
 import { fireEvent, render, screen } from '@/test-utils/render';
 
-import { serializeFavorites, type Favorite, type FavoriteStation, type FavoriteStopLine } from './favorites';
+import { serializeFavorites, type Favorite, type FavoriteLine, type FavoriteStation, type FavoriteStopLine } from './favorites';
 import { FavoritesProvider, useFavorites } from './favorites-context';
 import { useFavoriteToggle } from './use-favorite-toggle';
 
@@ -33,6 +33,9 @@ jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
 const STORAGE_KEY = 'freebus.favorites.v1';
 
 const central: FavoriteStation = { kind: 'station', stopId: '1000', name: 'Central' };
+const line7: FavoriteLine = {
+  kind: 'line', lineCode: '10007', shortName: '7', longName: 'Harbor<->Hills', agencyId: '3', type: 3,
+};
 const line5North: FavoriteStopLine = {
   kind: 'stopLine', stopId: '1000', stopName: 'Central', lineCode: '10005', lineDirection: '1',
   shortName: '5', agencyId: '3', type: 3, headsign: 'North Terminal',
@@ -129,4 +132,22 @@ test('touch and hold asks before removing a favorite', async () => {
   await fireEvent(await screen.findByRole('button', { name: /Central/ }), 'longPress');
 
   expect(alert).toHaveBeenCalledWith('Remove Central from favorites?', undefined, expect.any(Array));
+});
+
+test('the widget shows saved lines only when the rider chose them', async () => {
+  await seed([central, line7]);
+  const { rerender } = await render(<FavoritesProvider><FavoritesWidget /></FavoritesProvider>);
+  expect(await screen.findByText('Central')).toBeTruthy();
+  expect(screen.queryByText('Harbor<->Hills')).toBeNull();
+
+  await rerender(<FavoritesProvider><FavoritesWidget options={{ kinds: ['line'] }} /></FavoritesProvider>);
+
+  expect(await screen.findByText('Harbor<->Hills')).toBeTruthy();
+  expect(screen.queryByText('Central')).toBeNull();
+});
+
+test('favorites that are all of hidden kinds say so, rather than how to save one', async () => {
+  await seed([line7]);
+  await render(<FavoritesProvider><FavoritesWidget /></FavoritesProvider>);
+  expect(await screen.findByText(/None of your favorites/)).toBeTruthy();
 });

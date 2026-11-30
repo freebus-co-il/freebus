@@ -1,5 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { ScrollView } from 'react-native-gesture-handler';
 
 import { EmptyState } from '@/design-system';
 import { homeWidget, useHomeWidgetOptions, type AnyHomeWidget } from '@/features/home-widgets';
@@ -31,9 +33,12 @@ function Options({ widget }: { widget: AnyHomeWidget }) {
   const { t } = useTranslation();
   const [value, setValue] = useHomeWidgetOptions(widget);
   const Editor = widget.options!.Editor;
+  // The page holds still while a row is dragged, or it scrolls with the finger.
+  const [dragging, setDragging] = useState(false);
+  const scrollRef = useRef<ScrollView>(null);
   return (
-    <SettingsPage title={t(widget.titleKey)}>
-      <Editor value={value} onChange={setValue} />
+    <SettingsPage title={t(widget.titleKey)} scrollEnabled={!dragging} scrollRef={scrollRef}>
+      <Editor value={value} onChange={setValue} scrollRef={scrollRef} onDragChange={setDragging} />
     </SettingsPage>
   );
 }
