@@ -2,11 +2,10 @@
  * The rider's train routes: pairs of rail stations, saved with the star or
  * recorded after a search.
  *
- * A saved pair is direction-insensitive: A to B and B to A are one route, kept
- * in the direction the rider last searched it. Recents follow the same rule,
- * so searching the way home replaces the way out instead of filling the list
- * with mirror images. Names are snapshots, so the list draws offline and on
- * the first frame.
+ * A pair has a direction: A to B and B to A are two routes, saved (and
+ * recorded) separately, so a rider can keep the way out and the way home as
+ * two shortcuts, or only one of them. Names are snapshots, so the list draws
+ * offline and on the first frame.
  */
 
 export type TrainPair = { fromId: string; fromName: string; toId: string; toName: string };
@@ -24,9 +23,9 @@ export const EMPTY_TRAIN_PAIRS: TrainPairsState = { saved: [], recent: [], widge
 /** Recents kept, newest first. */
 export const MAX_RECENT_PAIRS = 8;
 
-/** What makes two pairs the same route, whichever way round they run. */
+/** What makes two pairs the same route: the same stations, the same way round. */
 export function pairKey(p: TrainPair): string {
-  return [p.fromId, p.toId].sort().join('|');
+  return `${p.fromId}>${p.toId}`;
 }
 
 export function samePair(a: TrainPair, b: TrainPair): boolean {
@@ -43,26 +42,10 @@ export function toggleSavedPair(saved: readonly TrainPair[], p: TrainPair): Trai
   return saved.some((s) => samePair(s, p)) ? saved.filter((s) => !samePair(s, p)) : [...saved, p];
 }
 
-/** Puts `p` first among recents, dropping its earlier entry in either
- *  direction, and caps the list. */
+/** Puts `p` first among recents, dropping its earlier entry, and caps the
+ *  list. */
 export function promoteRecentPair(recent: readonly TrainPair[], p: TrainPair): TrainPair[] {
   return [p, ...recent.filter((r) => !samePair(r, p))].slice(0, MAX_RECENT_PAIRS);
-}
-
-/**
- * A saved route turned to the direction just searched, with fresher names.
- * Returns the SAME array when the route is not saved or already reads that
- * way, so the saved list keeps its identity (and its consumers do not
- * re-render) on a search that changes nothing about it.
- */
-export function orientSavedPair(saved: TrainPair[], p: TrainPair): TrainPair[] {
-  const index = saved.findIndex((s) => samePair(s, p));
-  if (index < 0) return saved;
-  const current = saved[index]!;
-  if (current.fromId === p.fromId && current.fromName === p.fromName && current.toName === p.toName) return saved;
-  const next = [...saved];
-  next[index] = p;
-  return next;
 }
 
 function parsePair(raw: unknown): TrainPair | null {

@@ -6,7 +6,7 @@ import { TrainsOptions } from './trains-options-editor';
 import { DEFAULT_TRAINS_OPTIONS, parseTrainsOptions, trainsSummary, type TrainsWidgetOptions } from './trains-options';
 import { TrainsWidget } from './trains-widget';
 
-/** The next trains on the rider's saved and recent routes. Not on by
+/** The next trains on the rider's saved routes. Not on by
  *  default: it joins the page on the rider's first saved route (see
  *  `offerTrainsWidget`) or when they add it themselves. */
 export const trainsWidget: HomeWidgetDefinition<TrainsWidgetOptions> = {

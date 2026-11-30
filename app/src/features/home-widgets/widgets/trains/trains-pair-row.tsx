@@ -17,7 +17,6 @@ import { useNow } from '@/hooks/use-now';
 import { formatClockTime, formatDurationMinutes } from '@/lib/format';
 
 import { chipJourneys, daysUntilDeparture, departureYmd, TRAIN_CHIPS, TRAINS_REQUESTED } from './trains-departures';
-import type { ShownPair } from './trains-options';
 import { usePrefetchReverse } from './use-prefetch-reverse';
 
 /** Width of a loading chip: about one "07:12" chip, so the row keeps its
@@ -31,21 +30,17 @@ function routeName(t: TFunction, pair: TrainPair): string {
 }
 
 /**
- * Long press asks before removing or hiding: the row is a shortcut the rider
- * built, and a stray press on a scrolling page must not undo it. `ListRow`
- * already confirms the press with a haptic.
+ * Long press asks before removing: the row is a shortcut the rider built,
+ * and a stray press on a scrolling page must not undo it. `ListRow` already
+ * confirms the press with a haptic.
  */
 function useConfirmRemove() {
   const { t } = useTranslation();
-  const { toggleSaved, removeRecent } = useTrainPairs();
-  return ({ pair, saved }: ShownPair, route: string) => {
-    Alert.alert(t(saved ? 'trains.removeSavedTitle' : 'trains.hideRecentTitle', { route }), undefined, [
+  const { toggleSaved } = useTrainPairs();
+  return (pair: TrainPair, route: string) => {
+    Alert.alert(t('trains.removeSavedTitle', { route }), undefined, [
       { text: t('common.cancel'), style: 'cancel' },
-      {
-        text: t(saved ? 'trains.remove' : 'trains.hide'),
-        style: 'destructive',
-        onPress: () => (saved ? toggleSaved(pair) : removeRecent(pair)),
-      },
+      { text: t('trains.remove'), style: 'destructive', onPress: () => toggleSaved(pair) },
     ]);
   };
 }
@@ -60,14 +55,13 @@ function chipLabel(t: TFunction, journey: RailJourney, now: Date, lang: string):
   return t('trains.chipDay', { day, time });
 }
 
-/** The shared route title behind a saved route's star. Keyed by direction,
- *  so reversing fades the new direction in (instant under Reduce Motion)
- *  rather than changing the names in place unnoticed. */
-function RowTitle({ pair, saved }: { pair: TrainPair; saved: boolean }) {
+/** The shared route title, keyed by direction, so reversing fades the new
+ *  direction in (instant under Reduce Motion) rather than changing the names
+ *  in place unnoticed. */
+function RowTitle({ pair }: { pair: TrainPair }) {
   const reduceMotion = useReduceMotion();
   return (
     <View style={styles.title}>
-      {saved && <Icon name="starFill" size="xs" color="accent" />}
       <Animated.View
         key={`${pair.fromId}>${pair.toId}`}
         entering={reduceMotion ? undefined : FadeIn.duration(Motion.snappy.duration)}
@@ -84,15 +78,15 @@ function RowTitle({ pair, saved }: { pair: TrainPair; saved: boolean }) {
  * the day's timetable at that train, and a button that flips the direction
  * for this visit. The row itself opens the timetable from now.
  */
-export function TrainPairRow({ shown, reversed, onReverse }: {
-  shown: ShownPair;
+export function TrainPairRow({ saved, reversed, onReverse }: {
+  saved: TrainPair;
   reversed: boolean;
   onReverse: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const now = useNow();
   const confirmRemove = useConfirmRemove();
-  const pair = reversed ? reversePair(shown.pair) : shown.pair;
+  const pair = reversed ? reversePair(saved) : saved;
   // A route from a station to itself is never asked for (`useNextTrains`
   // stays idle), so it reads as a station gone rather than loading forever.
   const invalid = pair.fromId === '' || pair.toId === '' || pair.fromId === pair.toId;
@@ -127,19 +121,18 @@ export function TrainPairRow({ shown, reversed, onReverse }: {
     params: { from: pair.fromId, to: pair.toId, date: departureYmd(journey), at: journey.departureTime },
   });
 
-  const spokenRoute = shown.saved ? t('trains.a11ySavedRoute', { route }) : route;
   const times = journeys.map((journey) => chipLabel(t, journey, now, i18n.language));
   const accessibilityLabel = times.length > 0
-    ? t('trains.a11yWidgetRow', { route: spokenRoute, times: times.join(', '), facts: facts ?? '' })
-    : [spokenRoute, facts].filter((part) => part !== null).join('. ');
+    ? t('trains.a11yWidgetRow', { route: route, times: times.join(', '), facts: facts ?? '' })
+    : [route, facts].filter((part) => part !== null).join('. ');
 
   return (
     <ListRow
       onPress={gone ? undefined : () => router.push({ pathname: '/trains', params: { from: pair.fromId, to: pair.toId } })}
-      onLongPress={() => confirmRemove(shown, route)}
+      onLongPress={() => confirmRemove(saved, route)}
       accessibilityLabel={accessibilityLabel}
       accessibilityHint={gone ? undefined : t('trains.a11yWidgetRowHint')}
-      title={<RowTitle pair={pair} saved={shown.saved} />}
+      title={<RowTitle pair={pair} />}
       trailing={
         <IconButton icon="swap" variant="plain" size="sm" color="textSecondary" accessibilityLabel={t('trains.reverse')} onPress={onReverse} />
       }

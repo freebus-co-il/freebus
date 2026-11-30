@@ -66,7 +66,6 @@ jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
 const NOW = new Date('2026-11-30T08:00:00+02:00');
 
 const savidorHaifa: TrainPair = { fromId: '3700', fromName: 'Savidor', toId: '2300', toName: 'Haifa' };
-const lodBeersheba: TrainPair = { fromId: '5000', fromName: 'Lod', toId: '7320', toName: 'Beersheba' };
 const ashdodAko: TrainPair = { fromId: '5800', fromName: 'Ashdod', toId: '1600', toName: 'Akko' };
 const telAvivJerusalem: TrainPair = { fromId: '3600', fromName: 'HaHagana', toId: '680', toName: 'Jerusalem' };
 
@@ -121,16 +120,22 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-test('lists saved routes before recent ones, three at most, and skips a recent that is saved', async () => {
-  mockPairs.saved = [savidorHaifa, lodBeersheba];
-  // Haifa to Savidor is the saved route the other way round.
-  mockPairs.recent = [{ fromId: '2300', fromName: 'Haifa', toId: '3700', toName: 'Savidor' }, ashdodAko, telAvivJerusalem];
+test('lists only saved routes, each direction as its own row', async () => {
+  mockPairs.saved = [savidorHaifa, { fromId: '2300', fromName: 'Haifa', toId: '3700', toName: 'Savidor' }];
+  mockPairs.recent = [ashdodAko, telAvivJerusalem];
   await renderWidget();
 
-  expect(screen.getByRole('button', { name: /^Saved route, Savidor to Haifa/ })).toBeTruthy();
-  expect(screen.getByRole('button', { name: /^Saved route, Lod to Beersheba/ })).toBeTruthy();
-  expect(screen.getByRole('button', { name: /^Ashdod to Akko/ })).toBeTruthy();
+  expect(screen.getByRole('button', { name: /^Savidor to Haifa/ })).toBeTruthy();
+  expect(screen.getByRole('button', { name: /^Haifa to Savidor/ })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /Akko/ })).toBeNull();
   expect(screen.queryByRole('button', { name: /HaHagana/ })).toBeNull();
+});
+
+test('recent searches alone leave the widget empty', async () => {
+  mockPairs.recent = [ashdodAko];
+  await renderWidget();
+
+  expect(screen.getByText('Check trains in one tap')).toBeTruthy();
 });
 
 test('a time chip opens that day\'s timetable at that train', async () => {
@@ -172,11 +177,11 @@ test('station names follow the station list in the app\'s language, over the nam
   await renderWidget();
 
   // Haifa is not in the list, so its stored name stands.
-  expect(screen.getByRole('button', { name: /^Saved route, Tel Aviv Savidor Center to Haifa/ })).toBeTruthy();
+  expect(screen.getByRole('button', { name: /^Tel Aviv Savidor Center to Haifa/ })).toBeTruthy();
 });
 
 test('a route from a station to itself reads as unavailable, not as loading', async () => {
-  mockPairs.recent = [{ fromId: '3700', fromName: 'Savidor', toId: '3700', toName: 'Savidor' }];
+  mockPairs.saved = [{ fromId: '3700', fromName: 'Savidor', toId: '3700', toName: 'Savidor' }];
   await renderWidget();
 
   expect(screen.getByText('Station not found. Touch and hold to remove.')).toBeTruthy();
@@ -201,7 +206,7 @@ test('reverse shows the other direction\'s trains', async () => {
 
   await fireEvent.press(screen.getByRole('button', { name: 'Reverse direction' }));
 
-  expect(screen.getByRole('button', { name: /^Saved route, Haifa to Savidor/ })).toBeTruthy();
+  expect(screen.getByRole('button', { name: /^Haifa to Savidor/ })).toBeTruthy();
   expect(screen.getByRole('button', { name: `Train at ${at(14)}` })).toBeTruthy();
 });
 
@@ -209,7 +214,7 @@ test('while loading the route is named and no train is offered yet', async () =>
   mockPairs.saved = [savidorHaifa];
   await renderWidget();
 
-  expect(screen.getByRole('button', { name: /^Saved route, Savidor to Haifa/ })).toBeTruthy();
+  expect(screen.getByRole('button', { name: /^Savidor to Haifa/ })).toBeTruthy();
   expect(screen.queryByRole('button', { name: /^Train at / })).toBeNull();
 });
 
@@ -250,7 +255,7 @@ test('a station the API no longer knows says so and does not open the timetable'
   mockQueries.set('3700>2300', { error: new (ApiError as unknown as new (status: number) => Error)(404), isError: true, isSuccess: false });
   await renderWidget();
 
-  await fireEvent.press(screen.getByRole('button', { name: /^Saved route, Savidor to Haifa/ }));
+  await fireEvent.press(screen.getByRole('button', { name: /^Savidor to Haifa/ }));
 
   expect(screen.getByText('Station not found. Touch and hold to remove.')).toBeTruthy();
   expect(router.push).not.toHaveBeenCalled();
@@ -261,25 +266,12 @@ test('long press on a saved route asks, then removes it from saved routes', asyn
   mockPairs.saved = [savidorHaifa];
   await renderWidget();
 
-  await fireEvent(screen.getByRole('button', { name: /^Saved route, Savidor to Haifa/ }), 'longPress');
+  await fireEvent(screen.getByRole('button', { name: /^Savidor to Haifa/ }), 'longPress');
 
   expect(alert).toHaveBeenCalledWith('Remove Savidor to Haifa from saved routes?', undefined, expect.anything());
   const buttons = alert.mock.calls[0]![2]!;
   buttons.find((button) => button.style === 'destructive')!.onPress!();
   expect(mockPairs.toggleSaved).toHaveBeenCalledWith(savidorHaifa);
-  alert.mockRestore();
-});
-
-test('long press on a recent route asks, then hides it', async () => {
-  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
-  mockPairs.recent = [ashdodAko];
-  await renderWidget();
-
-  await fireEvent(screen.getByRole('button', { name: /^Ashdod to Akko/ }), 'longPress');
-
-  expect(alert).toHaveBeenCalledWith('Hide Ashdod to Akko from recent routes?', undefined, expect.anything());
-  alert.mock.calls[0]![2]!.find((button) => button.style === 'destructive')!.onPress!();
-  expect(mockPairs.removeRecent).toHaveBeenCalledWith(ashdodAko);
   alert.mockRestore();
 });
 
