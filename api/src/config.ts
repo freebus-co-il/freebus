@@ -406,6 +406,14 @@ export const routeRateLimits = {
    * still sitting well below the global limit.
    */
   segmentsPerMinute: intEnv("SEGMENTS_RATE_LIMIT_PER_MINUTE", 120, 1, 10_000),
+
+  /**
+   * Per-route ceiling on `GET /rail/stations` and `GET /rail/timetable`.
+   * User-initiated searches plus the app's home widget, which refreshes at
+   * most a few pairs a minute; a lookup over the in-memory index with a
+   * per-pair cache, so the same budget as `/segments`.
+   */
+  railPerMinute: intEnv("RAIL_RATE_LIMIT_PER_MINUTE", 120, 1, 10_000),
 } as const;
 
 /**

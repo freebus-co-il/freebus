@@ -167,6 +167,17 @@ List endpoints validate every parameter through a Fastify JSON schema.
 | `GET /routes/:routeId/vehicles` | Every bus currently on this route, for a line's own map: same response shape, freshness gate and "200 with an empty list" contract as [`/vehicles`](#realtime-siri-sm) below; never a `404`. |
 | `GET /trips/:tripId?lang=` | One trip's full stop-by-stop timetable. Each stop carries **both** raw GTFS `arrivalSeconds`/`departureSeconds` (unclamped; >86400 is real) **and** ISO `arrivalTime`/`departureTime`. A GTFS trip carries no date (it repeats on every date its service is active), so the ISO values are rendered against `serviceDate`, the **next date on or after now on which this trip's service actually runs**, named explicitly in the response. Past the end of the service's calendar range `serviceDate` and every ISO field are `null` and only the raw seconds remain. |
 
+### Rail timetable
+
+A station-to-station train timetable over the in-memory index, separate from
+`/plan` (no walking, no effort ranking). Measurements and the reasoning
+behind its constants: [docs/rail-timetable.md](docs/rail-timetable.md).
+
+| Route | Notes |
+| --- | --- |
+| `GET /rail/stations?lang=` | `{ stations: [{ stopId, name, lat, lon }] }`: every stop a heavy rail (`route_type` 2) trip calls at, `name` in `lang` (Hebrew fallback, never null), sorted by that name. |
+| `GET /rail/timetable?from=&to=&departAfter=\|arriveBy=&results=&maxTransfers=&lang=` | `{ from, to, journeys }`, `from`/`to` shaped like a station above. Each journey is `{ id, departureTime, arrivalTime, durationSeconds, transfers, legs }`, `id` being `<tripId>[+<tripId>...]@<first leg's service date YYYYMMDD>`; each leg is `{ tripId, trainNumber, headsign, from, to, stops, durationSeconds, realtime }` where `from`/`to`/each of `stops` (the calls strictly between) is `{ stopId, name, arrivalTime, departureTime }`, `headsign` the train's last station and `realtime` `{ delaySeconds, predictedDeparture, source }` or `null` (always `null` today: no realtime source carries rail). No anchor means `departAfter` now. The horizon is 24 h: `departAfter=T` lists departures in `[T, T+24h)` ascending and takes the first `results`; `arriveBy=T` takes the last `results` arrivals in `(T-24h, T]`, returned ascending by departure. `results` 1 to 150 (default 10), so `departAfter=<date>T00:00<offset>&results=150` is a whole service day; `maxTransfers` 0 to 2 (default 2). Journeys are Pareto-optimal on (departure, arrival, transfers): a slower direct train is kept beside a faster one with a change. A change needs at least 3 minutes and at most 3 hours at the same station. No platform field: the feed has none. Errors: `400` for `from === to` (checked first), both anchors, a bad time, `lang` or bounds; `404` for an unknown stop id or one no train calls at; `422 date_outside_service_window` as on `/plan`; `503 index_not_ready` before the first index build; `429` past `RAIL_RATE_LIMIT_PER_MINUTE`. A pair with no train in the window is `200` with an empty list (Shabbat, for one). |
+
 ### Planning
 
 ```
@@ -581,6 +592,7 @@ silently reconfiguring a safety gate.
 | `JOURNEY_CHECK_RATE_LIMIT_PER_MINUTE` | `120` | Per-**client-IP** requests/minute `GET /journey/check` answers before `429`ing, same layering as `PLAN_RATE_LIMIT_PER_MINUTE`. Range 1–10,000. This route is **polled**, not event-driven: the app re-checks an active journey every 30 s (`JOURNEY_CHECK_POLL_MS` in `app/src/features/journey/use-journey-live.ts`), i.e. 2 requests/minute per rider, so 120 is roughly 60 concurrent journeys behind one carrier address. It also serves a rider **mid-journey**: a `429` here breaks a connection-holds check for someone actually travelling, which is why the ceiling is generous and raising it (not removing it) is the right response to real-rider `429`s. |
 | `PLAN_ONBOARD_RATE_LIMIT_PER_MINUTE` | `60` | Per-**client-IP** requests/minute `GET /plan/onboard` answers before `429`ing, same layering as `PLAN_RATE_LIMIT_PER_MINUTE`. Range 1–10,000. This route is **event-driven**, not polled (it fires once when a rider aboard a vehicle asks to re-plan), but runs the same RAPTOR-search cost shape as `/plan`, so it shares `/plan`'s budget rather than a different one. Like `/journey/check`, it serves a rider **mid-journey**, so its ceiling is generous for the same reason. |
 | `SEGMENTS_RATE_LIMIT_PER_MINUTE` | `120` | Per-**client-IP** requests/minute `GET /segments` answers before `429`ing, same layering as `PLAN_RATE_LIMIT_PER_MINUTE`. Range 1–10,000. This route is **user-initiated** (a rider expands a transit leg) and, per its own row above, a **lookup** over the in-memory RAPTOR index rather than a re-plan, cheaper than `/plan` or `/plan/onboard` per request, so it affords a higher ceiling. |
+| `RAIL_RATE_LIMIT_PER_MINUTE` | `120` | Per-**client-IP** requests/minute `GET /rail/stations` and `GET /rail/timetable` answer before `429`ing, same layering as `PLAN_RATE_LIMIT_PER_MINUTE`. Range 1 to 10,000. User-initiated searches plus the app's home widget (a few pairs a minute); a lookup with a per-pair cache, so the same budget as `/segments`. |
 | `MOT_SIRI_KEY` | *(unset)* | The `Key` issued by the Ministry of Transport for its SIRI-SM realtime feed. **Unset disables realtime entirely** (see [Realtime](#realtime-siri-sm) below). Never logged, never echoed in a response or error; if you write this into a `.env` or a command line, treat any value shown elsewhere as a placeholder, never a real key. |
 | `MOT_SIRI_BASE_URL` | *(unset)* | The base address from the same MOT registration. Realtime is enabled only when **both** this and `MOT_SIRI_KEY` are set and non-empty; one set without the other is a misconfiguration that logs a warning and stays disabled, not a half-enabled state. |
 | `REALTIME_POLL_SECONDS` | `30` | Poll interval for the `AllActiveTripsFilter&calls` stream (vehicles mid-trip). Range 15–3600; the floor of 15 is the ICD's own rate limit on this feed. |
@@ -770,7 +782,7 @@ re-check instead of waiting for the next poll.
 
 Longer design notes live in [`docs/`](docs): [how it works](docs/how-it-works.md),
 [the transfer margin](docs/transfer-margin.md), [realtime](docs/realtime.md),
-[known limitations](docs/known-limitations.md), and the
+[known limitations](docs/known-limitations.md), [the rail timetable](docs/rail-timetable.md), and the
 [planner notes](docs/planner-notes.md) behind `/plan`'s constants.
 
 ```
@@ -797,6 +809,9 @@ src/
     raptor.ts               forward RAPTOR (departAfter)
     raptorReverse.ts        backward RAPTOR (arriveBy)
     itinerary.ts            label -> leg reconstruction
+    pairVisits.ts           (pattern, from, to) visits of a stop pair, shared by /segments and /rail
+  rail/
+    timetable/              /rail/*: network, days, scan, select, cache, shape, realtime
   walking/
     valhalla.ts             matrix + route HTTP client, straight-line fallback
   geocode/
@@ -805,7 +820,7 @@ src/
     google.ts               Google Places/Geocoding client: sessions, field masks, daily ceiling
   routes/
     health.ts  meta.ts  admin.ts  agencies.ts  stops.ts  lines.ts  trips.ts
-    departures.ts  plan.ts  geocode.ts
+    departures.ts  plan.ts  geocode.ts  segments.ts  rail.ts  serviceWindow.ts
     plan/                      /plan's pieces: places, search, transferRisk, realtime, schema
     reload.test.ts             regression test: db/translator/calendar/routes stay in sync across a swap
     reload-footpaths.test.ts   regression test: footpaths survive a swap too, not just the RAPTOR schedule

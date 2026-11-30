@@ -20,6 +20,7 @@ import { metaRoutes } from "./routes/meta.js";
 import { adminRoutes } from "./routes/admin.js";
 import { planRoutes } from "./routes/plan.js";
 import { segmentRoutes } from "./routes/segments.js";
+import { railRoutes } from "./routes/rail.js";
 import { journeyCheckRoutes } from "./routes/journeyCheck.js";
 import { planOnboardRoutes } from "./routes/planOnboard.js";
 import { walkRoutes } from "./routes/walk.js";
@@ -369,6 +370,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
   });
   await app.register(planRoutes);
   await app.register(segmentRoutes);
+  await app.register(railRoutes);
   await app.register(journeyCheckRoutes);
   await app.register(planOnboardRoutes);
   await app.register(walkRoutes);

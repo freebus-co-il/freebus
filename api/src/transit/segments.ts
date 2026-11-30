@@ -3,6 +3,7 @@ import type { DayContext } from "./raptor.js";
 import type { Lang, Translator } from "../db/i18n.js";
 import type { TransitLeg } from "./itinerary.js";
 import { toIso } from "./calendar.js";
+import { firstSlotAtOrAfter, pairVisits } from "./pairVisits.js";
 
 /**
  * The same route shape `TransitLeg.route` uses -- a type-only alias, not a
@@ -50,11 +51,8 @@ interface Candidate {
  * headway margin, no reachability, no Pareto set. See routes/segments.ts for
  * the full contract this implements.
  *
- * For each pattern serving `fromIdx`, every VISIT to that stop is its own
- * candidate boarding position -- a loop pattern can visit the same stop
- * twice, and each visit pairs with the nearest later visit of `toIdx` in
- * that same pattern, never an earlier one. A pattern that never visits
- * `toIdx` after any visit of `fromIdx` contributes nothing.
+ * The candidate (pattern, boarding, alighting) positions come from
+ * `pairVisits`, which owns the loop-pattern rule.
  *
  * Each candidate contributes AT MOST `resultsLimit` trips per day -- never a
  * clock-bounded window. A flat forward window (three hours, say) would
@@ -93,48 +91,16 @@ export function findSegments(
 ): SegmentDeparture[] {
   const candidates: Candidate[] = [];
 
-  // The range of `ix.stopPatterns`/`stopPatternPos` entries for the FROM
-  // stop -- one entry per (pattern, visit) pair, NOT a stop index itself
-  // (that's `fromIdx`/`toIdx`, fixed for the whole call).
-  const visitsStart = ix.stopPatternOffset[fromIdx]!;
-  const visitsEnd = ix.stopPatternOffset[fromIdx + 1]!;
-
-  for (let i = visitsStart; i < visitsEnd; i++) {
-    const p = ix.stopPatterns[i]!;
-    const fromPos = ix.stopPatternPos[i]!;
-
-    const patStopFrom = ix.patternStopOffset[p]!;
-    const patStopTo = ix.patternStopOffset[p + 1]!;
-    const patLen = patStopTo - patStopFrom;
-
-    // The nearest later visit of `toIdx` in this same pattern -- never an
-    // earlier one (excluded by starting the scan at fromPos + 1) and never
-    // a farther one when a nearer visit exists (the first match wins).
-    let toPos = -1;
-    for (let j = fromPos + 1; j < patLen; j++) {
-      if (ix.patternStops[patStopFrom + j]! === toIdx) { toPos = j; break; }
-    }
-    if (toPos < 0) continue;
-
-    const tripFrom = ix.patternTripOffset[p]!;
+  for (const { pattern: p, fromPos, toPos } of pairVisits(ix, fromIdx, toIdx)) {
     const tripTo = ix.patternTripOffset[p + 1]!;
 
     for (const day of days) {
-      const target = afterEpoch - day.baseEpoch;
-
-      let lo = tripFrom;
-      let hi = tripTo;
-      while (lo < hi) {
-        const mid = (lo + hi) >> 1;
-        const trip = ix.patternTrips[mid]!;
-        const dep = ix.departureTime[ix.tripTimeOffset[trip]! + fromPos]!;
-        if (dep >= target) hi = mid; else lo = mid + 1;
-      }
+      const lo = firstSlotAtOrAfter(ix, p, fromPos, afterEpoch - day.baseEpoch);
 
       // Walk forward collecting active trips, up to `resultsLimit` for THIS
-      // candidate -- more than that can never survive the final merge (see
-      // the function doc comment) -- with the pattern's own remaining trips
-      // for the day as the only other bound, not a clock.
+      // candidate (more can never survive the final merge; see the function
+      // doc comment), with the pattern's own remaining trips for the day as
+      // the only other bound, not a clock.
       let collected = 0;
       for (let k = lo; k < tripTo && collected < opts.resultsLimit; k++) {
         const trip = ix.patternTrips[k]!;
