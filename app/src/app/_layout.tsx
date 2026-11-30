@@ -21,6 +21,8 @@ import { RecentsProvider } from '@/features/recents/recents-context';
 import { SavedLocationsProvider } from '@/features/saved-locations/saved-locations-context';
 import { SearchProvider } from '@/features/search/search-context';
 import { ShareIntentGate } from '@/features/share-intent/share-intent-gate';
+import { TrainPairsProvider } from '@/features/trains/train-pairs-context';
+import { TrainSearchProvider } from '@/features/trains/train-search-context';
 import { Palettes } from '@/design-system';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { initAnalytics } from '@/lib/analytics';
@@ -90,6 +92,8 @@ function App() {
           <CustomJourneysProvider>
           <RecentsProvider>
           <FavoritesProvider>
+          <TrainPairsProvider>
+          <TrainSearchProvider>
             {/* Above the navigator, not inside it: a running journey outlives the
                 screen that started it, so nothing about it may be owned by a
                 route the rider can pop. */}
@@ -143,6 +147,11 @@ function App() {
                 {/* Reads a location shared from another app, then replaces
                     itself with the trip it describes. */}
                 <Stack.Screen name="share" options={{ animation: 'fade' }} />
+                {/* Train search: the day's list, the station list it slides
+                    up, and one journey's details. */}
+                <Stack.Screen name="trains/index" />
+                <Stack.Screen name="trains/station-picker" options={{ animation: 'slide_from_bottom' }} />
+                <Stack.Screen name="trains/journey" />
               </Stack>
               {/* Over the navigator, not instead of it: navigation state
                   survives the round trip through the PiP window. */}
@@ -152,6 +161,8 @@ function App() {
                   until an update is downloaded. */}
               <UpdateSnackbar />
             </JourneyProvider>
+          </TrainSearchProvider>
+          </TrainPairsProvider>
           </FavoritesProvider>
           </RecentsProvider>
           </CustomJourneysProvider>

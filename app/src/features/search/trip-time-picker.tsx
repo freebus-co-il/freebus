@@ -1,4 +1,4 @@
-import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Platform, StyleSheet, View } from 'react-native';
@@ -6,27 +6,8 @@ import { Platform, StyleSheet, View } from 'react-native';
 import { Button, Chip, IconButton, Layout, ListRow, ListSection, SegmentedControl, Sheet, Space, Text, useScheme } from '@/design-system';
 import { formatPickerDateTime } from '@/lib/format';
 
+import { openAndroidDateTime } from './android-date-time';
 import { useSearch, type TimeMode } from './search-context';
-
-/** Android has no combined date+time mode -- open the date dialog, then
- *  chain into the time dialog on confirm, and merge them into one Date. */
-function openAndroidPicker(initial: Date, onPicked: (date: Date) => void) {
-  DateTimePickerAndroid.open({
-    value: initial,
-    mode: 'date',
-    onValueChange: (_event, pickedDate) => {
-      DateTimePickerAndroid.open({
-        value: initial,
-        mode: 'time',
-        onValueChange: (_e, pickedTime) => {
-          const combined = new Date(pickedDate);
-          combined.setHours(pickedTime.getHours(), pickedTime.getMinutes());
-          onPicked(combined);
-        },
-      });
-    },
-  });
-}
 
 /**
  * A single floating chip over the map, not a permanently-open panel -- the
@@ -87,7 +68,7 @@ export function TripTimePicker() {
                 title={<Text variant="headline" numeric>{summary}</Text>}
                 accessory="chevron"
                 accessibilityLabel={summary}
-                onPress={() => openAndroidPicker(displayDate, setCustomTime)}
+                onPress={() => openAndroidDateTime(displayDate, setCustomTime)}
               />
             </ListSection>
           ) : (

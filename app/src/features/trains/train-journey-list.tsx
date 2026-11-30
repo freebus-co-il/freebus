@@ -1,0 +1,266 @@
+import type { UseQueryResult } from '@tanstack/react-query';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { AccessibilityInfo, FlatList, RefreshControl, StyleSheet, View, type ViewToken } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { isOffline, isOutsideServiceWindow, useNextTrainDay } from '@/api/rail';
+import type { RailJourney, RailTimetableResponse } from '@/api/rail-types';
+import {
+  Banner, Button, EmptyState, GroupedItemSeparator, Icon, Layout, Skeleton, SkeletonRow, Space, Text,
+  useColors, useGroupedItemStyle, useReduceMotion,
+} from '@/design-system';
+import { useNow } from '@/hooks/use-now';
+import { formatCalendarDay, formatLocalTime } from '@/lib/format';
+import { addDaysYmd, israelIso } from '@/lib/israel-time';
+
+import { formatMinutes } from './date-time-sheet';
+import { anchorFor, arrivesFirstId } from './journey-facts';
+import { NowPill } from './now-pill';
+import type { StationField, StationRef, TrainTimeMode } from './train-search-context';
+import { TrainJourneyRow } from './train-journey-row';
+
+const SKELETON_ROWS = 6;
+/** Arrive-by lands with two earlier options above the anchor (design spec 2.2). */
+const ARRIVE_BY_ROWS_ABOVE = 2;
+
+const ms = (iso: string) => new Date(iso).getTime();
+
+type TrainJourneyListProps = {
+  query: UseQueryResult<RailTimetableResponse>;
+  from: StationRef | null;
+  to: StationRef | null;
+  dateYmd: string;
+  todayYmd: string;
+  timeMinutes: number | null;
+  mode: TrainTimeMode;
+  focusIso: string | null;
+  onChooseStation: (field: StationField) => void;
+  onChangeDate: (dateYmd: string) => void;
+  onOpenJourney: (journey: RailJourney) => void;
+};
+
+/**
+ * The whole service day between two stations, opened at the train that
+ * matters (PM 1): past trains stay above it, dimmed. Every state of the
+ * results area lives here, as the list's empty component, so the search form
+ * above stays usable in all of them.
+ */
+export function TrainJourneyList(props: TrainJourneyListProps) {
+  const { query, from, to, dateYmd, todayYmd, timeMinutes, mode, focusIso } = props;
+  const { t } = useTranslation();
+  const colors = useColors();
+  const insets = useSafeAreaInsets();
+  const reduceMotion = useReduceMotion();
+  const groupedItem = useGroupedItemStyle();
+  const now = useNow();
+  const listRef = useRef<FlatList<RailJourney>>(null);
+
+  const journeys = query.data?.journeys ?? [];
+  const isToday = dateYmd === todayYmd;
+  const timeMs = timeMinutes === null ? null : ms(israelIso(dateYmd, timeMinutes));
+  const focusMs = focusIso === null ? null : ms(focusIso);
+  const anchor = anchorFor(journeys, { mode, timeMs, focusMs, isToday, nowMs: now.getTime() });
+  const nextIndex = isToday ? journeys.findIndex((j) => ms(j.departureTime) >= now.getTime()) : -1;
+  const allGone = isToday && journeys.length > 0 && nextIndex < 0;
+  const windowStart = mode === 'departAfter' && timeMs !== null ? timeMs : isToday ? now.getTime() : null;
+  const firstArrivalId = windowStart === null ? null : arrivesFirstId(journeys, windowStart);
+  const lastInTime = anchor?.arriveBy && timeMinutes !== null ? formatMinutes(timeMinutes) : null;
+
+  const empty = query.isSuccess && journeys.length === 0;
+  const nextDay = useNextTrainDay(from?.id ?? null, to?.id ?? null, dateYmd, empty || allGone);
+
+  function scrollTo(index: number, animated: boolean) {
+    if (index < 0 || index >= journeys.length) return;
+    listRef.current?.scrollToIndex({ index, viewPosition: 0, animated });
+  }
+
+  // Re-anchored for each new question (stations, day, time, mode, a chosen
+  // train), never for the background refetch, so a rider who scrolled away
+  // is not yanked back every minute.
+  const queryKey = [from?.id, to?.id, dateYmd, timeMinutes, mode, focusIso].join('|');
+  const anchoredKey = useRef<string | null>(null);
+  useEffect(() => {
+    if (!query.isSuccess || anchoredKey.current === queryKey) return;
+    anchoredKey.current = queryKey;
+    if (anchor !== null) {
+      const index = anchor.arriveBy ? Math.max(0, anchor.index - ARRIVE_BY_ROWS_ABOVE) : anchor.index;
+      // A jump, never an animation: the rider should not watch 40 rows fly by.
+      requestAnimationFrame(() => scrollTo(index, false));
+    }
+    if (from && to) {
+      AccessibilityInfo.announceForAccessibility(
+        t('trains.a11yShowing', { from: from.name, to: to.name, day: formatCalendarDay(dateYmd) }),
+      );
+    }
+  });
+
+  // Whether the next train is on screen, for the Now pill.
+  const [visibleRange, setVisibleRange] = useState<{ first: number; last: number } | null>(null);
+  // Stable for the list's lifetime: FlatList refuses a changed callback.
+  const onViewableItemsChanged = useCallback(({ viewableItems }: { viewableItems: ViewToken<RailJourney>[] }) => {
+    const indices = viewableItems.map((item) => item.index).filter((i): i is number => i !== null);
+    setVisibleRange(indices.length === 0 ? null : { first: Math.min(...indices), last: Math.max(...indices) });
+  }, []);
+  const pillShown = nextIndex >= 0 && visibleRange !== null && (nextIndex < visibleRange.first || nextIndex > visibleRange.last);
+
+  const realtimeKnown = journeys.some((j) => j.legs.some((leg) => leg.realtime !== null));
+  const staleSince = query.isError && query.data !== undefined ? formatLocalTime(new Date(query.dataUpdatedAt)) : null;
+  const nextDayYmd = nextDay.data ?? null;
+  const nextDayLabel = nextDayYmd === null ? t('trains.nextDay') : t('trains.showNextTrains', { day: formatCalendarDay(nextDayYmd, 'short') });
+  const goNextDay = () => props.onChangeDate(nextDayYmd ?? addDaysYmd(dateYmd, 1));
+
+  function renderEmpty() {
+    if (!from || !to) {
+      return (
+        <EmptyState
+          icon="train"
+          title={t('trains.needBothTitle')}
+          message={t('trains.needBothMessage')}
+          action={{ label: t('trains.chooseStation'), onPress: () => props.onChooseStation(from ? 'to' : 'from') }}
+        />
+      );
+    }
+    if (query.isLoading) {
+      return (
+        <View>
+          {Array.from({ length: SKELETON_ROWS }, (_, i) => (
+            <View key={i} style={groupedItem(i, SKELETON_ROWS)}><SkeletonRow /></View>
+          ))}
+        </View>
+      );
+    }
+    if (query.isError) {
+      if (isOutsideServiceWindow(query.error)) {
+        return (
+          <EmptyState
+            icon="calendar"
+            title={t('trains.outsideWindowTitle')}
+            message={t('trains.outsideWindowMessage')}
+            action={{ label: t('trains.backToToday'), onPress: () => props.onChangeDate(todayYmd) }}
+          />
+        );
+      }
+      const offline = isOffline(query.error);
+      return (
+        <EmptyState
+          icon={offline ? 'offline' : 'error'}
+          title={t(offline ? 'trains.offlineTitle' : 'trains.errorTitle')}
+          message={t(offline ? 'trains.offlineMessage' : 'trains.errorMessage')}
+          action={{ label: t('common.retry'), onPress: () => void query.refetch() }}
+        />
+      );
+    }
+    return (
+      <EmptyState
+        icon="calendar"
+        title={t('trains.noTrainsTitle')}
+        message={t('trains.noTrainsMessage', { date: formatCalendarDay(dateYmd) })}
+        action={{ label: nextDayLabel, onPress: goNextDay }}
+        secondaryAction={dateYmd > todayYmd ? { label: t('trains.previousDay'), onPress: () => props.onChangeDate(addDaysYmd(dateYmd, -1)) } : undefined}
+      />
+    );
+  }
+
+  const hasRows = journeys.length > 0;
+  const header = (
+    <View style={styles.header}>
+      {hasRows && dateYmd > todayYmd && (
+        <Button
+          variant="secondary"
+          size="md"
+          label={t('trains.previousDay')}
+          onPress={() => props.onChangeDate(addDaysYmd(dateYmd, -1))}
+          style={styles.dayButton}
+        />
+      )}
+      {staleSince !== null && (
+        <View style={styles.stale}>
+          <Icon name="offline" size="xs" color="textSecondary" />
+          <Text variant="footnote" color="textSecondary">{t('trains.updatedAt', { time: staleSince })}</Text>
+        </View>
+      )}
+      {from && to && (query.isLoading ? (
+        <View style={styles.sectionTitle}><Skeleton width="40%" height={14} /></View>
+      ) : hasRows ? (
+        <Text variant="subheadline" emphasized color="textSecondary" accessibilityRole="header" style={styles.sectionTitle}>
+          {formatCalendarDay(dateYmd)}
+        </Text>
+      ) : null)}
+    </View>
+  );
+
+  const footer = hasRows ? (
+    <View style={styles.footer}>
+      {allGone && (
+        <Banner icon="info" title={t('trains.noMoreToday')} action={{ label: nextDayLabel, onPress: goNextDay }} style={styles.banner} />
+      )}
+      {!realtimeKnown && <Text variant="footnote" color="textSecondary" style={styles.footnote}>{t('trains.scheduledFooter')}</Text>}
+      {!allGone && (
+        <Button variant="secondary" size="md" label={t('trains.nextDay')} onPress={() => props.onChangeDate(addDaysYmd(dateYmd, 1))} style={styles.nextDay} />
+      )}
+    </View>
+  ) : null;
+
+  return (
+    <View style={styles.container}>
+      <FlatList
+        ref={listRef}
+        data={from && to ? journeys : []}
+        keyExtractor={(journey) => journey.id}
+        renderItem={({ item, index }) => (
+          <TrainJourneyRow
+            journey={item}
+            now={now}
+            past={ms(item.departureTime) < now.getTime()}
+            tags={{ arrivesFirst: item.id === firstArrivalId, lastInTime: anchor?.index === index ? lastInTime : null }}
+            onPress={() => props.onOpenJourney(item)}
+            style={groupedItem(index, journeys.length)}
+          />
+        )}
+        ItemSeparatorComponent={Separator}
+        ListHeaderComponent={header}
+        ListFooterComponent={footer}
+        ListEmptyComponent={renderEmpty()}
+        contentContainerStyle={{ paddingTop: Space.xs, paddingBottom: Layout.sectionGap + insets.bottom }}
+        onViewableItemsChanged={onViewableItemsChanged}
+        viewabilityConfig={VIEWABILITY}
+        onScrollToIndexFailed={({ index, averageItemLength }) => {
+          // Rows vary with Dynamic Type, so the list cannot jump to an index
+          // it has not measured: go near it, then try once more.
+          listRef.current?.scrollToOffset({ offset: averageItemLength * index, animated: false });
+          requestAnimationFrame(() => listRef.current?.scrollToIndex({ index, viewPosition: 0, animated: false }));
+        }}
+        refreshControl={
+          from && to ? (
+            <RefreshControl refreshing={query.isRefetching && !query.isLoading} onRefresh={() => void query.refetch()} tintColor={colors.textSecondary} />
+          ) : undefined
+        }
+      />
+      {pillShown && <NowPill above={nextIndex < visibleRange!.first} onPress={() => scrollTo(nextIndex, !reduceMotion)} />}
+    </View>
+  );
+}
+
+const VIEWABILITY = { itemVisiblePercentThreshold: 50 };
+
+function Separator() {
+  return <GroupedItemSeparator leading={false} />;
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+  header: { gap: Space.sm },
+  dayButton: { alignSelf: 'center', marginBottom: Space.lg },
+  stale: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Space.xs,
+    paddingHorizontal: Layout.pageInset + Layout.rowPaddingH,
+  },
+  sectionTitle: { paddingHorizontal: Layout.pageInset + Layout.rowPaddingH, marginBottom: Layout.headerToGroup },
+  footer: { paddingHorizontal: Layout.pageInset, marginTop: Layout.groupFooterGap },
+  banner: { marginBottom: Space.md },
+  footnote: { paddingHorizontal: Layout.rowPaddingH },
+  nextDay: { alignSelf: 'center', marginTop: Space.xxl },
+});

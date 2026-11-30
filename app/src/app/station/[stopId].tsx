@@ -622,6 +622,18 @@ function StationScreenContent() {
           onPress={station.toggle}
         />
       </View>
+      {/* A train station's own timetable, between it and any other station:
+          the board below lists what leaves here, not when it gets there. */}
+      {stationKind === 'train' && stopId !== undefined && (
+        <View style={styles.filterRow}>
+          <Chip
+            icon="train"
+            label={t('trains.timetableEntry')}
+            accessibilityHint={t('trains.timetableEntryHint')}
+            onPress={() => router.push({ pathname: '/trains', params: { from: stopId } })}
+          />
+        </View>
+      )}
       {/* Above the line strip, because it governs it: with a destination set
           the strip below lists only the lines that actually go there. */}
       <DestinationFilter

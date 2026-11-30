@@ -50,6 +50,23 @@ export function formatClockTime(iso: string): string {
   return localeTime(new Date(iso));
 }
 
+/** A wall-clock time on the phone's clock, the same way `formatClockTime` reads one. */
+export function formatLocalTime(date: Date): string {
+  return localeTime(date);
+}
+
+/**
+ * A calendar date (`YYYY-MM-DD`) as words: `long` is "Monday, 30 Nov", `short`
+ * is "Mon, 30 Nov". Formatted at noon UTC in UTC, so no zone can move it to
+ * the day before or after.
+ */
+export function formatCalendarDay(ymd: string, style: 'long' | 'short' = 'long'): string {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return localeDate(new Date(Date.UTC(y!, m! - 1, d!, 12)), {
+    weekday: style, day: 'numeric', month: 'short', timeZone: 'UTC',
+  });
+}
+
 export function formatDurationMinutes(seconds: number): string {
   const minutes = Math.round(seconds / 60);
   if (minutes < 60) return i18n.t('units.minutes', { value: minutes });

@@ -3,6 +3,7 @@ import { registerHomeWidget } from '../registry';
 import { commuteWidget } from './commute';
 import { favoritesWidget } from './favorites';
 import { nearbyWidget } from './nearby';
+import { trainsWidget } from './trains';
 
 /**
  * Every widget the home screen can show, in the order the editor offers them.
@@ -13,3 +14,4 @@ import { nearbyWidget } from './nearby';
 registerHomeWidget(nearbyWidget);
 registerHomeWidget(commuteWidget);
 registerHomeWidget(favoritesWidget);
+registerHomeWidget(trainsWidget);
