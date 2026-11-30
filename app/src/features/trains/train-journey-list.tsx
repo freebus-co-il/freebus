@@ -1,7 +1,10 @@
 import type { UseQueryResult } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AccessibilityInfo, FlatList, RefreshControl, StyleSheet, View, type ViewToken } from 'react-native';
+import {
+  AccessibilityInfo, FlatList, RefreshControl, StyleSheet, View,
+  type LayoutChangeEvent, type StyleProp, type ViewStyle, type ViewToken,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { isOffline, isOutsideServiceWindow, isStationGone, useNextTrainDay } from '@/api/rail';
@@ -16,6 +19,7 @@ import { addDaysYmd, israelIso } from '@/lib/israel-time';
 
 import { formatMinutes } from './date-time-sheet';
 import { anchorFor, arrivesFirstId } from './journey-facts';
+import { anchorOffset } from './row-offsets';
 import { NowPill } from './now-pill';
 import type { StationField, StationRef, TrainTimeMode } from './train-search-context';
 import { TrainJourneyRow } from './train-journey-row';
@@ -25,6 +29,8 @@ const SKELETON_ROWS = 6;
 const ARRIVE_BY_ROWS_ABOVE = 2;
 /** FlatList's own default first render, kept below the anchor too. */
 const DEFAULT_RENDER = 10;
+/** How long the opening scroll keeps re-aiming as rows above it lay out. */
+const ANCHOR_SETTLE_MS = 1000;
 /** Long enough for the rows scrolled near to lay out before aiming again. */
 const SCROLL_RETRY_MS = 50;
 /** Room under the last row for the floating Now pill, so it never covers
@@ -102,14 +108,45 @@ export function TrainJourneyList(props: TrainJourneyListProps) {
     pending.current.forEach(clearTimeout);
     pending.current = [];
   }, [queryKey]);
+  // The anchor is aimed at its measured top, and aimed again as the rows
+  // above it finish laying out (each one can move it), until the list
+  // settles or the rider takes over.
+  const rowLayouts = useRef(new Map<number, { y: number; height: number }>());
+  const pendingAnchor = useRef<number | null>(null);
+  function applyAnchor() {
+    const index = pendingAnchor.current;
+    if (index === null) return;
+    const offset = anchorOffset(rowLayouts.current, index);
+    if (offset !== null) listRef.current?.scrollToOffset({ offset, animated: false });
+    else scrollTo(index, false);
+  }
+  const onRowLayout = useCallback((index: number, y: number, height: number) => {
+    rowLayouts.current.set(index, { y, height });
+    const anchorIndex = pendingAnchor.current;
+    if (anchorIndex !== null && index <= anchorIndex) {
+      pending.current.push(setTimeout(applyAnchor, 0));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // Rows of another day are other rows.
+  useEffect(() => {
+    rowLayouts.current.clear();
+  }, [query.data]);
+  useEffect(() => () => {
+    pendingAnchor.current = null;
+  }, [queryKey]);
+
   const anchoredKey = useRef<string | null>(null);
   const target = anchor === null ? 0 : anchor.arriveBy ? Math.max(0, anchor.index - ARRIVE_BY_ROWS_ABOVE) : anchor.index;
   useEffect(() => {
     if (!query.isSuccess || !from || !to || anchoredKey.current === queryKey) return;
     anchoredKey.current = queryKey;
     // A jump, never an animation: the rider should not watch 40 rows fly by.
-    // The first row keeps the day's title and "Previous day" in view.
-    later(() => (target === 0 ? listRef.current?.scrollToOffset({ offset: 0, animated: false }) : scrollTo(target, false)), 0);
+    pendingAnchor.current = target;
+    later(applyAnchor, 0);
+    later(() => {
+      pendingAnchor.current = null;
+    }, ANCHOR_SETTLE_MS);
     AccessibilityInfo.announceForAccessibility(
       t('trains.a11yShowing', { from: from.name, to: to.name, day: formatCalendarDay(dateYmd) }),
     );
@@ -236,8 +273,13 @@ export function TrainJourneyList(props: TrainJourneyListProps) {
 
   return (
     <View style={styles.container}>
+      <RowLayoutContext.Provider value={onRowLayout}>
       <FlatList
         ref={listRef}
+        CellRendererComponent={MeasuredCell}
+        onScrollBeginDrag={() => {
+          pendingAnchor.current = null;
+        }}
         data={from && to ? journeys : []}
         // Everything up to the anchor renders on the first pass, so its
         // position is measured, not estimated, and it lands as the first
@@ -273,12 +315,40 @@ export function TrainJourneyList(props: TrainJourneyListProps) {
           ) : undefined
         }
       />
+      </RowLayoutContext.Provider>
       {pillShown && <NowPill above={nextIndex < visibleRange!.first} onPress={() => scrollTo(nextIndex, !reduceMotion)} />}
     </View>
   );
 }
 
 const VIEWABILITY = { itemVisiblePercentThreshold: 50 };
+
+const RowLayoutContext = createContext<((index: number, y: number, height: number) => void) | null>(null);
+
+type CellProps = {
+  index: number;
+  style?: StyleProp<ViewStyle>;
+  onLayout?: (event: LayoutChangeEvent) => void;
+  children?: ReactNode;
+};
+
+/** The list's own cell, also reporting where it sits: a cell is a direct
+ *  child of the scroll content, so its `y` is the offset that shows it at
+ *  the top. Module-level, so the list never remounts its cells. */
+function MeasuredCell({ index, style, onLayout, children }: CellProps) {
+  const report = useContext(RowLayoutContext);
+  return (
+    <View
+      style={style}
+      onLayout={(event) => {
+        onLayout?.(event);
+        report?.(index, event.nativeEvent.layout.y, event.nativeEvent.layout.height);
+      }}
+    >
+      {children}
+    </View>
+  );
+}
 
 function Separator() {
   return <GroupedItemSeparator leading={false} />;

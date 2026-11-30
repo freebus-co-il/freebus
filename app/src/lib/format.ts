@@ -15,7 +15,8 @@ import i18n from '@/i18n';
  * shows up as a stray English date sitting inside an otherwise-Hebrew screen.
  */
 const LOCALE_TAGS: Record<string, string> = { he: 'he-IL', en: 'en-US', ar: 'ar-IL-u-nu-latn', ru: 'ru-RU', es: 'es-ES' };
-function currentLocaleTag(): string {
+/** The app language's BCP-47 tag, for a native control that takes a locale. */
+export function currentLocaleTag(): string {
   return LOCALE_TAGS[i18n.language] ?? 'en-US';
 }
 

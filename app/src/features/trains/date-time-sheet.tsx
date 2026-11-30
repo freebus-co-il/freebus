@@ -5,7 +5,7 @@ import { Platform, StyleSheet, View } from 'react-native';
 
 import { Button, Layout, ListRow, ListSection, SegmentedControl, Sheet, Space, Text, useScheme } from '@/design-system';
 import { openAndroidDate, openAndroidTime } from '@/features/search/android-date-time';
-import { formatLocalTime } from '@/lib/format';
+import { currentLocaleTag, formatLocalTime } from '@/lib/format';
 import { addDaysYmd, israelMinutesOfDay } from '@/lib/israel-time';
 
 import type { TrainTimeMode } from './train-search-context';
@@ -25,13 +25,12 @@ function minutesNow(): number {
 }
 
 /**
- * The native pickers' own heights (UIKit's wheel, and the inline calendar
- * with its month header). Given to them explicitly: unsized, they report a
- * smaller height than they draw, the sheet sizes itself to that, and the
+ * The native wheel's own height (UIKit's `UIDatePicker` wheels, time or
+ * date). Given to it explicitly: unsized, it reports a
+ * smaller height than it draws, the sheet sizes itself to that, and the
  * picker, the reset button and Done end up below the screen's edge.
  */
-const TIME_WHEEL_HEIGHT = 216;
-const INLINE_CALENDAR_HEIGHT = 340;
+const WHEEL_HEIGHT = 216;
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const ymdOfDate = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
@@ -156,33 +155,62 @@ const DATE_PICKER_DAYS_AHEAD = 60;
 
 const lastPickableYmd = (todayYmd: string) => addDaysYmd(todayYmd, DATE_PICKER_DAYS_AHEAD);
 
-/** iOS: an inline calendar in a sheet. Android opens its own dialog instead;
- *  see `openTrainDatePicker`. */
+/**
+ * iOS: a date wheel in a sheet, applied with Done, the same pattern as
+ * `TripTimePicker`. Not the inline calendar: under the app's forced RTL
+ * layout, UIKit's inline calendar opens with its month page shifted sideways
+ * (weekday columns clipped, the next month showing through) until the rider
+ * pages once, and a wheel has no pages to misplace. Android opens its own
+ * dialog instead; see `openTrainDatePicker`.
+ */
 export function TrainDateSheet({ visible, onClose, dateYmd, todayYmd, onPick }: DateSheetProps) {
   const { t } = useTranslation();
   const scheme = useScheme();
+  const [draft, setDraft] = useState(dateYmd);
+  const [wasVisible, setWasVisible] = useState(visible);
+  // Each opening starts from the day shown, not from an abandoned draft.
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
+    if (visible) setDraft(dateYmd);
+  }
   return (
-    <Sheet visible={visible} onClose={onClose} closeLabel={t('common.close')} title={t('trains.dateSheetTitle')}>
+    <Sheet
+      visible={visible}
+      onClose={onClose}
+      closeLabel={t('common.close')}
+      title={t('trains.dateSheetTitle')}
+      footer={
+        <Button
+          label={t('common.done')}
+          variant="prominent"
+          size="lg"
+          fullWidth
+          style={styles.done}
+          onPress={() => {
+            onPick(draft);
+            onClose();
+          }}
+        />
+      }
+    >
       <View style={styles.body}>
         <DateTimePicker
-          value={dateOfYmd(dateYmd)}
+          value={dateOfYmd(draft)}
           mode="date"
-          display="inline"
-          style={styles.calendar}
+          display="spinner"
+          style={styles.wheel}
+          locale={currentLocaleTag()}
           themeVariant={scheme}
           minimumDate={dateOfYmd(todayYmd)}
           maximumDate={dateOfYmd(lastPickableYmd(todayYmd))}
-          onValueChange={(_event, date) => {
-            onPick(ymdOfDate(date));
-            onClose();
-          }}
+          onValueChange={(_event, date) => setDraft(ymdOfDate(date))}
         />
       </View>
     </Sheet>
   );
 }
 
-/** Android: its own date dialog, with the same bounds as the iOS calendar. */
+/** Android: its own date dialog, with the same bounds as the iOS wheel. */
 export function openTrainDatePicker(dateYmd: string, todayYmd: string, onPick: (dateYmd: string) => void) {
   openAndroidDate(dateOfYmd(dateYmd), (date) => onPick(ymdOfDate(date)), {
     minimumDate: dateOfYmd(todayYmd),
@@ -198,6 +226,5 @@ const styles = StyleSheet.create({
   done: {
     flex: 1,
   },
-  wheel: { height: TIME_WHEEL_HEIGHT },
-  calendar: { height: INLINE_CALENDAR_HEIGHT },
+  wheel: { height: WHEEL_HEIGHT },
 });
