@@ -8,10 +8,13 @@ import { railNetworkOf, type RailNetwork } from "../rail/timetable/network.js";
 import { findRailJourneys } from "../rail/timetable/query.js";
 import { railStation, shapeJourney } from "../rail/timetable/shape.js";
 import { railLegRealtime } from "../rail/timetable/realtime.js";
+import {
+  arriveByWindow, departAfterWindow, parseDateParam, serviceDateWindow, type RailWindow,
+} from "../rail/timetable/window.js";
 import type { RailStation, RailTimetable, RawLeg } from "../rail/timetable/types.js";
 
 interface TimetableQuery {
-  from: string; to: string; departAfter?: string; arriveBy?: string;
+  from: string; to: string; departAfter?: string; arriveBy?: string; date?: string;
   results: number; maxTransfers: number; lang?: string;
 }
 
@@ -47,6 +50,27 @@ function railStopIdx(app: FastifyInstance, ix: TimetableIndex, net: RailNetwork,
   return idx;
 }
 
+/**
+ * The request's window from its one anchor, or a 400: `date` (a whole local
+ * day), `departAfter`, `arriveBy`, or none (departAfter now).
+ */
+function requestWindow(app: FastifyInstance, q: TimetableQuery): RailWindow {
+  const anchors = [q.date, q.departAfter, q.arriveBy].filter((a) => a !== undefined);
+  if (anchors.length > 1) {
+    throw app.httpErrors.badRequest("Pass at most one of date, departAfter or arriveBy");
+  }
+  if (q.date !== undefined) {
+    const ymd = parseDateParam(q.date);
+    if (ymd === null) throw app.httpErrors.badRequest(`Invalid date: ${q.date}`);
+    return serviceDateWindow(ymd, config.timezone);
+  }
+  const raw = q.arriveBy ?? q.departAfter;
+  const at = raw === undefined ? new Date() : new Date(raw);
+  if (Number.isNaN(at.getTime())) throw app.httpErrors.badRequest(`Invalid time: ${raw}`);
+  const epoch = Math.floor(at.getTime() / 1000);
+  return q.arriveBy !== undefined ? arriveByWindow(epoch) : departAfterWindow(epoch);
+}
+
 export const railRoutes: FastifyPluginAsync = async (app) => {
   app.get("/rail/stations", {
     schema: {
@@ -75,6 +99,7 @@ export const railRoutes: FastifyPluginAsync = async (app) => {
           to: { type: "string" },
           departAfter: { type: "string" },
           arriveBy: { type: "string" },
+          date: { type: "string" },
           results: { type: "integer", minimum: 1, maximum: 150, default: 10 },
           maxTransfers: { type: "integer", minimum: 0, maximum: 2, default: 2 },
           lang: { type: "string" },
@@ -89,22 +114,19 @@ export const railRoutes: FastifyPluginAsync = async (app) => {
     // Checked before either id is resolved, so `from=X&to=X` on an unknown
     // id is the 400 it obviously is, as on `/segments`.
     if (q.from === q.to) throw app.httpErrors.badRequest("from and to must be distinct stations");
-    if (q.departAfter !== undefined && q.arriveBy !== undefined) {
-      throw app.httpErrors.badRequest("Pass at most one of departAfter or arriveBy");
-    }
     const lang = langOf(app, q.lang);
-    const raw = q.arriveBy ?? q.departAfter;
-    const at = raw === undefined ? new Date() : new Date(raw);
-    if (Number.isNaN(at.getTime())) throw app.httpErrors.badRequest(`Invalid time: ${raw}`);
+    const window = requestWindow(app, q);
 
     const fromIdx = railStopIdx(app, ix, net, q.from);
     const toIdx = railStopIdx(app, ix, net, q.to);
-    assertInServiceWindow(app.calendar, at, config.timezone);
+    // The date the rider asked about: a departure window's start (the
+    // `date` itself, or `departAfter`), an arrival window's end (`arriveBy`).
+    const asked = window.by === "departure" ? window.start : window.end;
+    assertInServiceWindow(app.calendar, new Date(asked * 1000), config.timezone);
 
     const raws = findRailJourneys({
       ix, net, calendar: app.calendar, tz: config.timezone, fromIdx, toIdx,
-      anchorEpoch: Math.floor(at.getTime() / 1000), arriveBy: q.arriveBy !== undefined,
-      results: q.results, maxTransfers: q.maxTransfers,
+      window, results: q.results, maxTransfers: q.maxTransfers,
     });
     const realtime = app.realtime;
     const shape = {

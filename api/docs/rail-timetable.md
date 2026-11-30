@@ -35,13 +35,39 @@ touched (only its service window check moved into the shared
 ## The scan
 
 `scan.ts` is a backward profile scan by transfers left, over the rail trips
-of three service days (the day before the 24 h window's first date through
-its last date, so 25:xx trips are found). Level 0 holds, per station, the
+of the service days the request's window touches, plus the day before its
+first date so 25:xx trips are found (three days in practice). Level 0 holds, per station, the
 trains that reach the destination directly (the shared `pairVisits` walk,
 also used by `/segments`). Level k holds, per station, each train boarded
 there with the best level k-1 continuation from any later stop. Every
 boarding at the origin, at every level up to `maxTransfers`, is a
 candidate; `select.ts` then windows, Pareto filters and slices per request.
+
+No hop rides through the origin or the destination: a journey calls at each
+exactly once. Pareto alone does not catch "ride out to the next station,
+come back through the origin and take the 00:25" when the 00:25 itself
+departs after the window ends, because nothing inside the window then
+beats the detour (seen on Tel Aviv Center to Carmel Beach, 23:53 via
+HaShalom and 23:46 via Ben Gurion Airport). Riding ahead in the right
+direction and waiting there for a later train (23:39 to Herzliya for the
+00:25) is a real journey and stays. Passing the destination cannot survive
+in any case (alighting there on the same train arrives earlier with fewer
+changes), but it is excluded the same way.
+
+## Windows
+
+| Parameter | Window | Taken |
+| --- | --- | --- |
+| `date=YYYY-MM-DD` | departures from that date's local midnight to the next local midnight, in `TZ` | first `results` by departure |
+| `departAfter=T` (or none: now) | departures in `[T, T+24h)` | first `results` by departure |
+| `arriveBy=T` | arrivals in `(T-24h, T]` | last `results` by arrival, returned by departure |
+
+`date` is the whole-day list. `departAfter=<date>T00:00<offset>` is not:
+Israel's DST days are 23 hours (spring, a Friday) and 25 hours (autumn, a
+Sunday) long, so a fixed 24 h either reaches into the next day or, on
+2026-10-25, ends at 23:00 and drops the last hour's trains. The 422 service
+window check uses the date asked about: `date` itself, `departAfter`'s date,
+or `arriveBy`'s date.
 
 Two transfers are always searched when `maxTransfers` is 2, not only when
 fewer than `results` journeys were found: whether a journey is offered must
@@ -50,16 +76,16 @@ day list for 150 for the same pair). It costs about 1 ms per pair at
 `maxTransfers` 1 against about 8 ms at 2 (below).
 
 Measured over all 4,830 ordered station pairs, whole day 2026-12-01
-(`departAfter=...T00:00+02:00&results=150`), in process on an M-series
-laptop:
+(`date=2026-12-01&results=150`), in process on an M-series laptop:
 
 | | value |
 | --- | --- |
 | Pairs with no journey at `maxTransfers` 0 / 1 / 2 | 3,124 / 644 / 36 |
-| Scan plus select, `maxTransfers` 2 | p50 8.1 ms, p99 26 ms |
+| Scan plus select, `maxTransfers` 2 | p50 8.7 ms, p99 36 ms |
 | Network build (once per index) | 2 ms |
 | Service-day masks (three days, rail trips only) | 7 ms |
-| Journeys answered, by transfers 0 / 1 / 2 | 60,707 / 83,908 / 26,864 (measured with no wait cap) |
+| Journeys answered, by transfers 0 / 1 / 2 | 60,707 / 80,197 / 26,446 |
+| Unwindowed scan result per pair (what the cache holds) | 385 journeys on average |
 
 The 36 pairs left empty need three or more changes.
 
@@ -74,7 +100,8 @@ warns below five minutes.
 ### `RAIL_TRANSFER_MAX_SECONDS = 3 h`
 
 Without a cap, a scan spanning three days offers "change and wait overnight
-for tomorrow's first train". Effect of the cap on the same 4,830 pairs:
+for tomorrow's first train". Effect of the cap on the same 4,830 pairs
+(measured before the no-revisit rule above, which only removes journeys):
 
 | Cap | Empty pairs | Journeys answered | Waits over 2 h |
 | --- | --- | --- | --- |
@@ -104,8 +131,9 @@ change is kept.
 dates, `maxTransfers`) per index object, least recently used first out,
 bounded by 512 pairs **and** 50,000 journeys. The journey bound is the one
 that binds: 512 random pairs retained 272,443 journeys and 132 MB of heap
-(486 B a journey), too much for the 4 GB production box. 50,000 journeys is
-about 24 MB, roughly 90 average pairs. A miss costs about 8 ms, so the
+(486 B a journey, measured before the no-revisit rule, which cut the
+average pair from 533 to 385 journeys), too much for the 4 GB production box. 50,000 journeys is
+about 24 MB, roughly 130 average pairs (385 journeys each). A miss costs about 9 ms, so the
 cache is for the hot pairs: the app's day list and widget for the same pair
 on the same day share one entry.
 
@@ -114,7 +142,7 @@ Smoke timings against the real feed over HTTP (dev server, local):
 | Query | Cold | Cached |
 | --- | --- | --- |
 | Tel Aviv Center to Carmel Beach, 08:00, results 10 | 93 ms (first request, includes building the network) | 4 ms |
-| Same pair, whole day, results 150 | | 4 to 6 ms (shares the entry above) |
+| Same pair, `date=2026-11-30&results=150` | 35 ms | 4 to 6 ms (any `departAfter` on the same date shares the entry) |
 | Be'er Sheva Center to Nahariya, 08:00 | 38 ms | |
 | Dimona to Netanya, 05:00 (two changes) | 164 ms | |
 

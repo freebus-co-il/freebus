@@ -1,36 +1,21 @@
 import type { RawJourney } from "./types.js";
-
-/** How far from the anchor a timetable looks: one day. */
-export const RAIL_HORIZON_SECONDS = 24 * 3600;
-
-export interface Selection {
-  /** Epoch seconds of `departAfter` or `arriveBy`. */
-  anchorEpoch: number;
-  arriveBy: boolean;
-  results: number;
-}
+import { inWindow, type RailWindow } from "./window.js";
 
 /**
  * The journeys one request answers with, ascending by departure:
- * - window: departAfter T keeps departures in [T, T+24h); arriveBy T
- *   keeps arrivals in (T-24h, T];
+ * - the window (see `RailWindow`);
  * - Pareto over (departure, arrival, transfers), applied after the window so
  *   a journey outside it can never knock one inside it out;
- * - departAfter takes the first `results` by departure, arriveBy the last
- *   `results` by arrival.
+ * - a departure window takes the first `results` by departure, an arrival
+ *   window the last `results` by arrival.
  */
-export function selectJourneys(all: readonly RawJourney[], sel: Selection): RawJourney[] {
-  const t = sel.anchorEpoch;
-  const inWindow = all.filter((j) => sel.arriveBy
-    ? j.arrivalEpoch <= t && j.arrivalEpoch > t - RAIL_HORIZON_SECONDS
-    : j.departEpoch >= t && j.departEpoch < t + RAIL_HORIZON_SECONDS);
-
-  const kept = paretoFront(inWindow);
-  if (sel.arriveBy) {
+export function selectJourneys(all: readonly RawJourney[], window: RailWindow, results: number): RawJourney[] {
+  const kept = paretoFront(all.filter((j) => inWindow(window, j)));
+  if (window.by === "arrival") {
     kept.sort((a, b) => a.arrivalEpoch - b.arrivalEpoch || a.departEpoch - b.departEpoch);
-    return kept.slice(Math.max(0, kept.length - sel.results)).sort(byDeparture);
+    return kept.slice(Math.max(0, kept.length - results)).sort(byDeparture);
   }
-  return kept.sort(byDeparture).slice(0, sel.results);
+  return kept.sort(byDeparture).slice(0, results);
 }
 
 function byDeparture(a: RawJourney, b: RawJourney): number {

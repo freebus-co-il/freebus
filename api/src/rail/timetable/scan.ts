@@ -94,6 +94,11 @@ export interface ScanContext {
  * trains that reach the destination directly; level k holds, per station,
  * each train boarded there together with the best level k-1 continuation
  * from any later stop, at least `RAIL_TRANSFER_MIN_SECONDS` after arriving.
+ * No hop rides through the origin or the destination, so a journey calls at
+ * each exactly once. Pareto alone does not remove "ride out, come back through
+ * the origin, catch the 00:25": when the 00:25 falls just outside the window,
+ * nothing in the window dominates the detour.
+ *
  * Every boarding at the origin, at every level, is a candidate; within one
  * boarding a level is kept only when it arrives strictly earlier than every
  * level below it (otherwise fewer changes already win at the same departure).
@@ -135,6 +140,7 @@ function directLevel(ctx: ScanContext, boarders: readonly number[]): Level {
     const hops: Hop[] = [];
     for (const v of pairVisits(ix, stop, ctx.toIdx)) {
       if (net.isRailPattern[v.pattern] !== 1) continue;
+      if (callsBetween(ix, v.pattern, v.fromPos, v.toPos, ctx.fromIdx)) continue;
       for (let k = ix.patternTripOffset[v.pattern]!; k < ix.patternTripOffset[v.pattern + 1]!; k++) {
         const trip = ix.patternTrips[k]!;
         const times = ix.tripTimeOffset[trip]!;
@@ -191,6 +197,11 @@ function transferLevel(
             });
           }
 
+          // A journey never calls at its origin again, and never passes its
+          // destination: from a boarding before this stop, every
+          // continuation at or after it would ride through one of them.
+          if (stop === ctx.fromIdx || stop === ctx.toIdx) { best = null; continue; }
+
           // Alighting here, then the best onward hop with one change fewer.
           const alightEpoch = day.baseEpoch + ix.arrivalTime[times + i]!;
           const next = below.get(stop)?.earliestBetween(
@@ -209,6 +220,17 @@ function transferLevel(
   const level: Level = new Map();
   for (const [stop, hops] of hopsAt) level.set(stop, new Profile(hops));
   return level;
+}
+
+/** True when `pattern` calls at `stopIdx` strictly between two positions. */
+function callsBetween(
+  ix: TimetableIndex, pattern: number, fromPos: number, toPos: number, stopIdx: number,
+): boolean {
+  const base = ix.patternStopOffset[pattern]!;
+  for (let i = fromPos + 1; i < toPos; i++) {
+    if (ix.patternStops[base + i] === stopIdx) return true;
+  }
+  return false;
 }
 
 /** The rail patterns calling at `stopIdx`, each once. */

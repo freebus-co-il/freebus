@@ -114,9 +114,63 @@ test("from === to is 400 before either id is resolved", async () => {
   assert.deepEqual(await status("from=NOPE&to=NOPE"), { statusCode: 400, code: "bad_request" });
 });
 
-test("departAfter and arriveBy together is 400", async () => {
-  const both = `departAfter=${at("2026-08-24T07:00:00+03:00")}&arriveBy=${at("2026-08-24T09:00:00+03:00")}`;
-  assert.deepEqual(await status(`from=${A}&to=${C}&${both}`), { statusCode: 400, code: "bad_request" });
+test("more than one of date, departAfter and arriveBy is 400", async () => {
+  const dep = `departAfter=${at("2026-08-24T07:00:00+03:00")}`;
+  const arr = `arriveBy=${at("2026-08-24T09:00:00+03:00")}`;
+  for (const both of [`${dep}&${arr}`, `date=2026-08-24&${dep}`, `date=2026-08-24&${arr}`]) {
+    assert.deepEqual(await status(`from=${A}&to=${C}&${both}`), { statusCode: 400, code: "bad_request" });
+  }
+});
+
+test("a date that is not YYYY-MM-DD or not a real day is 400", async () => {
+  for (const date of ["2026-8-24", "2026-02-30", "24/08/2026"]) {
+    assert.deepEqual(await status(`from=${A}&to=${C}&date=${date}`), { statusCode: 400, code: "bad_request" });
+  }
+});
+
+test("a date outside the feed is 422", async () => {
+  assert.deepEqual(await status(`from=${A}&to=${C}&date=2026-12-01`), {
+    statusCode: 422, code: "date_outside_service_window",
+  });
+});
+
+// Monday 2026-08-24, midnight to midnight: Sunday's 24:20 (RT352) and 25:10
+// (RT305) leave on Monday at 00:20 and 01:10; Monday's own runs follow; the
+// 23:50 RT351 changes at B for Monday's 25:10 RT305. Monday's own 24:20 and
+// 25:10 leave on Tuesday, outside the day.
+test("date lists every journey departing on that local day", async () => {
+  const body = await timetable(`from=${A}&to=${C}&date=2026-08-24&results=150`);
+  assert.deepEqual(ids(body.journeys), [
+    "RT352@20260823", "RT305@20260823",
+    "RT301@20260824", "RT302@20260824", "RT303@20260824", "RT304@20260824",
+    "RT351+RT305@20260824",
+  ]);
+  assert.equal(body.journeys[0]!.departureTime, "2026-08-24T00:20:00+03:00");
+});
+
+// 2026-10-25 is 25 hours long. Saturday's 24:30 leaves at 00:30+03:00 and
+// Sunday's 23:30 at 23:30+02:00, 24 h 59 min after midnight; the day's 24:30
+// is Monday. A fixed 24 h from midnight ends at 23:00+02:00 and loses the
+// 23:30.
+test("date covers a 25 hour DST day, where midnight plus 24 h does not", async () => {
+  const day = await timetable(`from=${A}&to=${C}&date=2026-10-25`);
+  assert.deepEqual(ids(day.journeys), ["RT361@20261024", "RT362@20261025"]);
+  assert.equal(day.journeys[0]!.departureTime, "2026-10-25T00:30:00+03:00");
+  assert.equal(day.journeys[1]!.departureTime, "2026-10-25T23:30:00+02:00");
+  const fixed = await timetable(`from=${A}&to=${C}&departAfter=${at("2026-10-25T00:00:00+03:00")}&results=150`);
+  assert.deepEqual(ids(fixed.journeys), ["RT361@20261024"]);
+});
+
+// RT351 reaches B at 24:00; RT352 leaves B at 24:10 back through A to C by
+// 24:40. That detour calls at the origin twice and is never offered: the
+// 23:50 boarding gets the honest change instead, RT305 from B at 25:20.
+test("a journey that rides back through its origin is not offered", async () => {
+  const body = await timetable(`from=${A}&to=${C}&date=2026-08-24&results=150`);
+  assert.ok(body.journeys.every((j) => !j.id.startsWith("RT351+RT352")));
+  for (const j of body.journeys) {
+    const calls = j.legs.flatMap((l) => [l.from, ...l.stops, l.to]).map((c) => c.stopId);
+    assert.equal(calls.filter((id) => id === A).length, 1, j.id);
+  }
 });
 
 test("an unsupported lang is 400", async () => {
@@ -140,7 +194,7 @@ test("a bus stop is 404", async () => {
   assert.deepEqual(await status(`from=2000&to=${C}`), { statusCode: 404, code: "not_found" });
 });
 
-// The fixture's calendar ends 2026-09-20.
+// The fixture's calendar ends 2026-10-25 (SR_DST).
 test("a date outside the feed is 422 with the service window", async () => {
   const res = await server.app.inject({
     url: `/rail/timetable?from=${A}&to=${C}&departAfter=${at("2026-12-01T08:00:00+02:00")}`,
@@ -148,7 +202,7 @@ test("a date outside the feed is 422 with the service window", async () => {
   assert.equal(res.statusCode, 422);
   const body = res.json() as { code: string; details: { serviceWindow: { start: number; end: number } } };
   assert.equal(body.code, "date_outside_service_window");
-  assert.deepEqual(body.details.serviceWindow, { start: 20260821, end: 20260920 });
+  assert.deepEqual(body.details.serviceWindow, { start: 20260821, end: 20261025 });
 });
 
 test("both routes are a retryable 503 before the index is built", async () => {
