@@ -42,7 +42,8 @@ export default function HomeSettingsScreen() {
    *  themselves. */
   function subtitleFor(widget: AnyHomeWidget): string {
     if (!widget.options) return t(widget.descriptionKey);
-    return t(widget.options.summaryKey(resolveOptions(widget, homeWidgetOptions)));
+    const summary = widget.options.summaryKey(resolveOptions(widget, homeWidgetOptions));
+    return typeof summary === 'string' ? t(summary) : t(summary.key, summary.values);
   }
 
   return (

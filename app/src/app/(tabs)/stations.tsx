@@ -10,7 +10,9 @@ import { StationIcon, stationKindOf } from '@/components/station-icon';
 import {
   EmptyState,
   GroupedItemSeparator,
+  Icon,
   Layout,
+  LeadingIcon,
   ListRow,
   ListSection,
   Loading,
@@ -137,6 +139,18 @@ export default function StationsScreen() {
   // recents and nearby would bury the ones the rider actually asked for.
   const header = searching ? null : (
     <View style={styles.header}>
+      {/* Rail stations have their own timetable: a rider after the next train
+          between two stations asks it there, not on one station's board. */}
+      <ListSection style={styles.groupedSection}>
+        <ListRow
+          leading={<LeadingIcon><Icon name="train" size="sm" weight="medium" /></LeadingIcon>}
+          title={t('trains.timetableEntry')}
+          subtitle={t('trains.timetableEntrySubtitle')}
+          accessory="chevron"
+          onPress={() => router.push('/trains')}
+        />
+      </ListSection>
+
       {/* Above recents: these were chosen, recents only happened. */}
       {favorites.length > 0 && (
         <ListSection title={t('favorites.title')} style={styles.groupedSection}>

@@ -15,7 +15,8 @@ import i18n from '@/i18n';
  * shows up as a stray English date sitting inside an otherwise-Hebrew screen.
  */
 const LOCALE_TAGS: Record<string, string> = { he: 'he-IL', en: 'en-US', ar: 'ar-IL-u-nu-latn', ru: 'ru-RU', es: 'es-ES' };
-function currentLocaleTag(): string {
+/** The app language's BCP-47 tag, for a native control that takes a locale. */
+export function currentLocaleTag(): string {
   return LOCALE_TAGS[i18n.language] ?? 'en-US';
 }
 
@@ -48,6 +49,37 @@ function localeDate(date: Date, options: Intl.DateTimeFormatOptions): string {
 
 export function formatClockTime(iso: string): string {
   return localeTime(new Date(iso));
+}
+
+/**
+ * A time on Israel's clock, whatever zone the phone is in: the train screens
+ * pick times on that clock (see `lib/israel-time`), so the rows must read on
+ * it too, or a picked 08:00 would open at a row reading 07:00.
+ */
+export function formatIsraelClockTime(iso: string): string {
+  const date = new Date(iso);
+  try {
+    return toWesternDigits(date.toLocaleTimeString(currentLocaleTag(), { ...clockOptions(), timeZone: 'Asia/Jerusalem' }));
+  } catch {
+    return localeTime(date);
+  }
+}
+
+/** A wall-clock time on the phone's clock, the same way `formatClockTime` reads one. */
+export function formatLocalTime(date: Date): string {
+  return localeTime(date);
+}
+
+/**
+ * A calendar date (`YYYY-MM-DD`) as words: `long` is "Monday, 30 Nov", `short`
+ * is "Mon, 30 Nov". Formatted at noon UTC in UTC, so no zone can move it to
+ * the day before or after.
+ */
+export function formatCalendarDay(ymd: string, style: 'long' | 'short' = 'long'): string {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return localeDate(new Date(Date.UTC(y!, m! - 1, d!, 12)), {
+    weekday: style, day: 'numeric', month: 'short', timeZone: 'UTC',
+  });
 }
 
 export function formatDurationMinutes(seconds: number): string {

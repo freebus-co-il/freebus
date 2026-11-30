@@ -35,8 +35,9 @@ export type HomeWidgetOptions<O> = {
   defaults: O;
   parse: (raw: unknown) => O;
   /** The i18n key naming the current choice, shown on the widget's row in the
-   *  Home screen editor ("Map and list", "There and back"). */
-  summaryKey: (options: O) => string;
+   *  Home screen editor ("Map and list", "There and back"), with its values
+   *  when the copy counts something ("3 routes"). */
+  summaryKey: (options: O) => string | { key: string; values: Record<string, string | number> };
   /** The options page's sections, drawn inside the generic settings page,
    *  which supplies the header and the scrolling. */
   Editor: ComponentType<HomeWidgetEditorProps<O>>;
