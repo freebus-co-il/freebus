@@ -122,6 +122,7 @@ export function scanJourneys(ctx: ScanContext): RawJourney[] {
   const out: RawJourney[] = [];
   for (let k = 0; k <= maxTransfers; k++) {
     for (const hop of levels[k]!.get(fromIdx)?.all() ?? []) {
+      if (sameTrainWouldDo(ctx, hop)) continue;
       const key = `${hop.tripIdx}|${hop.day.dateYmd}|${hop.boardPos}`;
       const lower = bestByBoarding.get(key);
       if (lower !== undefined && lower <= hop.arrivalEpoch) continue;
@@ -220,6 +221,39 @@ function transferLevel(
   const level: Level = new Map();
   for (const [stop, hops] of hopsAt) level.set(stop, new Profile(hops));
   return level;
+}
+
+/**
+ * True when a journey's changes buy nothing a single train of it already
+ * offers: a later train that called at the origin at or after the journey
+ * left (board it there instead), or an earlier train that goes on to the
+ * destination arriving no later (stay on). Either alternative leaves no
+ * earlier, arrives no later, with fewer changes, so it dominates; Pareto
+ * would drop this journey itself, except when that alternative departs just
+ * outside the request's window (23:39 Tel Aviv Center to Herzliya to wait
+ * for the 00:25, which itself left Tel Aviv Center). A train overtaken by
+ * an express, met downstream, is kept: it left the origin before the rider.
+ */
+function sameTrainWouldDo(ctx: ScanContext, first: Hop): boolean {
+  const { ix } = ctx;
+  for (let hop: Hop | null = first; hop !== null; hop = hop.next) {
+    const stops = ix.patternStopOffset[ix.patternOfTrip[hop.tripIdx]!]!;
+    const times = ix.tripTimeOffset[hop.tripIdx]!;
+    const len = ix.tripTimeOffset[hop.tripIdx + 1]! - times;
+    if (hop !== first) {
+      for (let i = 0; i < hop.boardPos; i++) {
+        if (ix.patternStops[stops + i] === ctx.fromIdx
+          && hop.day.baseEpoch + ix.departureTime[times + i]! >= first.departEpoch) return true;
+      }
+    }
+    if (hop.next !== null) {
+      for (let i = hop.alightPos + 1; i < len; i++) {
+        if (ix.patternStops[stops + i] === ctx.toIdx
+          && hop.day.baseEpoch + ix.arrivalTime[times + i]! <= first.arrivalEpoch) return true;
+      }
+    }
+  }
+  return false;
 }
 
 /** True when `pattern` calls at `stopIdx` strictly between two positions. */

@@ -48,11 +48,25 @@ exactly once. Pareto alone does not catch "ride out to the next station,
 come back through the origin and take the 00:25" when the 00:25 itself
 departs after the window ends, because nothing inside the window then
 beats the detour (seen on Tel Aviv Center to Carmel Beach, 23:53 via
-HaShalom and 23:46 via Ben Gurion Airport). Riding ahead in the right
-direction and waiting there for a later train (23:39 to Herzliya for the
-00:25) is a real journey and stays. Passing the destination cannot survive
-in any case (alighting there on the same train arrives earlier with fewer
-changes), but it is excluded the same way.
+HaShalom and 23:46 via Ben Gurion Airport). Passing the destination cannot
+survive in any case (alighting there on the same train arrives earlier with
+fewer changes), but it is excluded the same way.
+
+A journey is also dropped when one of its own trains would do the whole
+trip (`sameTrainWouldDo` in `scan.ts`):
+
+- a later leg's train called at the origin at or after the journey left:
+  23:39 Tel Aviv Center to Herzliya, wait, then the 00:25, which left Tel
+  Aviv Center itself; a rider boards the 00:25 there;
+- an earlier leg's train goes on to the destination, arriving no later than
+  the journey does: stay on.
+
+Each alternative leaves no earlier, arrives no later and has fewer changes,
+so Pareto would drop the journey too, except when that train departs just
+outside the window. The time conditions keep one real case: an express
+that overtakes a local and meets it downstream. The local called at the
+origin before the rider left, so "leave 5 minutes later, same arrival" is
+an honest option.
 
 ## Windows
 
@@ -81,11 +95,11 @@ Measured over all 4,830 ordered station pairs, whole day 2026-12-01
 | | value |
 | --- | --- |
 | Pairs with no journey at `maxTransfers` 0 / 1 / 2 | 3,124 / 644 / 36 |
-| Scan plus select, `maxTransfers` 2 | p50 8.7 ms, p99 36 ms |
+| Scan plus select, `maxTransfers` 2 | p50 7.6 ms, p99 25 ms |
 | Network build (once per index) | 2 ms |
 | Service-day masks (three days, rail trips only) | 7 ms |
-| Journeys answered, by transfers 0 / 1 / 2 | 60,707 / 80,197 / 26,446 |
-| Unwindowed scan result per pair (what the cache holds) | 385 journeys on average |
+| Journeys answered, by transfers 0 / 1 / 2 | 60,707 / 80,151 / 26,151 |
+| Unwindowed scan result per pair (what the cache holds) | 306 journeys on average |
 
 The 36 pairs left empty need three or more changes.
 
@@ -101,7 +115,8 @@ warns below five minutes.
 
 Without a cap, a scan spanning three days offers "change and wait overnight
 for tomorrow's first train". Effect of the cap on the same 4,830 pairs
-(measured before the no-revisit rule above, which only removes journeys):
+(measured before the no-revisit and same-train rules above, which only
+remove journeys):
 
 | Cap | Empty pairs | Journeys answered | Waits over 2 h |
 | --- | --- | --- | --- |
@@ -131,9 +146,9 @@ change is kept.
 dates, `maxTransfers`) per index object, least recently used first out,
 bounded by 512 pairs **and** 50,000 journeys. The journey bound is the one
 that binds: 512 random pairs retained 272,443 journeys and 132 MB of heap
-(486 B a journey, measured before the no-revisit rule, which cut the
-average pair from 533 to 385 journeys), too much for the 4 GB production box. 50,000 journeys is
-about 24 MB, roughly 130 average pairs (385 journeys each). A miss costs about 9 ms, so the
+(486 B a journey, measured before the no-revisit and same-train rules,
+which cut the average pair from 533 to 306 journeys), too much for the 4 GB production box. 50,000 journeys is
+about 24 MB, roughly 160 average pairs (306 journeys each). A miss costs about 8 ms, so the
 cache is for the hot pairs: the app's day list and widget for the same pair
 on the same day share one entry.
 

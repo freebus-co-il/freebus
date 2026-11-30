@@ -14,6 +14,8 @@
  *   SR_SAT        one Saturday-only Line 1 run, A 12:00 -> C 12:20
  *   RL6, RL7      a late-night detour: RL6 A 23:50 -> B 24:00, then RL7
  *                 B 24:10 -> A 24:20 -> C 24:40, back through A
+ *   RL8, RL9      an overtake: RL8 local A 13:00 -> B 13:30 -> C 13:50,
+ *                 RL9 express A 13:05 -> B 13:15
  *   SR_DST        Sat 2026-10-24 and Sun 2026-10-25 (clocks go back at
  *                 02:00 on the Sunday: a 25 hour day), Line 1 runs at 23:30
  *                 and 24:30, A -> C in 20 min
@@ -29,6 +31,8 @@ export const RAIL_SQL = `
   INSERT INTO routes VALUES ('RL5','2','','עוקפת','905',2,NULL);
   INSERT INTO routes VALUES ('RL6','2','','יציאה','906',2,NULL);
   INSERT INTO routes VALUES ('RL7','2','','חזרה','907',2,NULL);
+  INSERT INTO routes VALUES ('RL8','2','','מאסף','908',2,NULL);
+  INSERT INTO routes VALUES ('RL9','2','','מהיר','909',2,NULL);
 
   INSERT INTO stops VALUES (201,'9001','9001','אלון',NULL,32.10,34.80,0,NULL,'z1');
   INSERT INTO stops VALUES (202,'9002','9002','בנימינה',NULL,32.20,34.85,0,NULL,'z1');
@@ -58,6 +62,8 @@ export const RAIL_SQL = `
   INSERT INTO trips VALUES (341,'RT341','RL5','S1','341',0,NULL,0);
   INSERT INTO trips VALUES (351,'RT351','RL6','S1','351',0,NULL,0);
   INSERT INTO trips VALUES (352,'RT352','RL7','S1','352',0,NULL,0);
+  INSERT INTO trips VALUES (371,'RT371','RL8','S1','371',0,NULL,0);
+  INSERT INTO trips VALUES (372,'RT372','RL9','S1','372',0,NULL,0);
   INSERT INTO trips VALUES (361,'RT361','RL1','SR_DST','361',0,NULL,0);
   INSERT INTO trips VALUES (362,'RT362','RL1','SR_DST','362',0,NULL,0);
 
@@ -95,6 +101,11 @@ export const RAIL_SQL = `
   INSERT INTO stop_times VALUES (352,202,1,87000,87000,0,1,0);
   INSERT INTO stop_times VALUES (352,201,2,87600,87600,0,0,0);
   INSERT INTO stop_times VALUES (352,203,3,88800,88800,1,0,0);
+  INSERT INTO stop_times VALUES (371,201,1,46800,46800,0,1,0);
+  INSERT INTO stop_times VALUES (371,202,2,48600,48600,0,0,0);
+  INSERT INTO stop_times VALUES (371,203,3,49800,49800,1,0,0);
+  INSERT INTO stop_times VALUES (372,201,1,47100,47100,0,1,0);
+  INSERT INTO stop_times VALUES (372,202,2,47700,47700,1,0,0);
   INSERT INTO stop_times VALUES (361,201,1,88200,88200,0,1,0);
   INSERT INTO stop_times VALUES (361,202,2,88800,88800,0,0,0);
   INSERT INTO stop_times VALUES (361,203,3,89400,89400,1,0,0);

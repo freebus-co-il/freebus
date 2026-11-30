@@ -135,15 +135,14 @@ test("a date outside the feed is 422", async () => {
 });
 
 // Monday 2026-08-24, midnight to midnight: Sunday's 24:20 (RT352) and 25:10
-// (RT305) leave on Monday at 00:20 and 01:10; Monday's own runs follow; the
-// 23:50 RT351 changes at B for Monday's 25:10 RT305. Monday's own 24:20 and
-// 25:10 leave on Tuesday, outside the day.
+// (RT305) leave on Monday at 00:20 and 01:10, then Monday's own runs. Monday's
+// own 24:20 and 25:10 leave on Tuesday, outside the day.
 test("date lists every journey departing on that local day", async () => {
   const body = await timetable(`from=${A}&to=${C}&date=2026-08-24&results=150`);
   assert.deepEqual(ids(body.journeys), [
     "RT352@20260823", "RT305@20260823",
     "RT301@20260824", "RT302@20260824", "RT303@20260824", "RT304@20260824",
-    "RT351+RT305@20260824",
+    "RT371@20260824", "RT372+RT371@20260824",
   ]);
   assert.equal(body.journeys[0]!.departureTime, "2026-08-24T00:20:00+03:00");
 });
@@ -161,16 +160,27 @@ test("date covers a 25 hour DST day, where midnight plus 24 h does not", async (
   assert.deepEqual(ids(fixed.journeys), ["RT361@20261024"]);
 });
 
-// RT351 reaches B at 24:00; RT352 leaves B at 24:10 back through A to C by
-// 24:40. That detour calls at the origin twice and is never offered: the
-// 23:50 boarding gets the honest change instead, RT305 from B at 25:20.
-test("a journey that rides back through its origin is not offered", async () => {
+// RT351 leaves A at 23:50 and reaches B at 24:00. From B, RT352 (24:10) rides
+// back through A, and RT305 (25:20) left A itself at 25:10, after 23:50: a
+// rider would board either at A instead. Both directs leave on Tuesday,
+// outside Monday's window, so Pareto cannot see them; the rule drops RT351's
+// journeys outright.
+test("a journey whose later train called at the origin is not offered", async () => {
   const body = await timetable(`from=${A}&to=${C}&date=2026-08-24&results=150`);
-  assert.ok(body.journeys.every((j) => !j.id.startsWith("RT351+RT352")));
+  assert.ok(body.journeys.every((j) => !j.id.startsWith("RT351")), ids(body.journeys).join());
   for (const j of body.journeys) {
     const calls = j.legs.flatMap((l) => [l.from, ...l.stops, l.to]).map((c) => c.stopId);
     assert.equal(calls.filter((id) => id === A).length, 1, j.id);
   }
+});
+
+// RL8's local leaves A at 13:00 and reaches C at 13:50; RL9's express leaves
+// at 13:05 and meets it at B (13:15, local 13:30). The local called at A
+// before the rider left, so leaving 5 minutes later for the same arrival is
+// a real option and stays.
+test("meeting a train the rider overtook is kept", async () => {
+  const body = await timetable(`from=${A}&to=${C}&departAfter=${at("2026-08-24T12:30:00+03:00")}&results=2`);
+  assert.deepEqual(ids(body.journeys), ["RT371@20260824", "RT372+RT371@20260824"]);
 });
 
 test("an unsupported lang is 400", async () => {
