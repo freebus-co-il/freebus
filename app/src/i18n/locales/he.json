@@ -872,6 +872,10 @@
     "a11yChipTrain": "רכבת ב-{{time}}",
     "a11yChipHint": "פותח את לוח הזמנים ברכבת הזו",
     "a11yWidgetRow": "{{route}}. הרכבות הבאות: {{times}}. {{facts}}",
-    "a11yWidgetRowHint": "פותח את לוח הזמנים של היום. לחיצה ארוכה מסירה."
+    "a11yWidgetRowHint": "פותח את לוח הזמנים של היום. לחיצה ארוכה מסירה.",
+    "durationHours": "{{hours}} ש׳",
+    "durationHoursMinutes": "{{hours}} ש׳ {{minutes}} דק׳",
+    "stationGoneTitle": "התחנה כבר לא פעילה",
+    "stationGoneMessage": "אחת התחנות כבר לא מופיעה בלוח זמני הרכבות. בחרו תחנה אחרת."
   }
 }

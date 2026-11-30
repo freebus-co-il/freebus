@@ -40,3 +40,20 @@ test('every word must match, and names starting with the query come first', () =
 test('an empty query keeps every station in order', () => {
   assert.deepEqual(filterStations(all, '  '), all);
 });
+
+// Haifa's stations by their real ids: Center HaShmona, Hof HaCarmel (the feed
+// calls it Carmel Beach in English), Bat Galim, Merkazit HaMifrats.
+const haifaCenter = st('37380', 'Haifa Center');
+const carmelBeach = st('37376', 'Carmel Beach');
+const batGalim = st('37378', 'Bat Galim');
+const mifrats = st('42507', 'HaMifrats Central Station');
+const haifa = [batGalim, carmelBeach, haifaCenter, mifrats, center];
+
+test('a city name finds every station in it, whatever each one is called', () => {
+  assert.deepEqual(filterStations(haifa, 'haifa').map((s) => s.stopId).sort(), ['37376', '37378', '37380', '42507']);
+  assert.deepEqual(filterStations(haifa, 'חיפה').map((s) => s.stopId).sort(), ['37376', '37378', '37380', '42507']);
+});
+
+test('Hof HaCarmel finds Carmel Beach', () => {
+  assert.deepEqual(filterStations(haifa, 'hof hacarmel'), [carmelBeach]);
+});

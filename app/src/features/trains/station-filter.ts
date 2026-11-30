@@ -1,29 +1,58 @@
 import type { RailStation } from '@/api/rail-types';
 
 /**
- * Names riders use that the feed does not: the operator's old or popular
- * names, and the airport by its acronym. Keyed by stop id, because the feed's
- * names are what is missing them. A stop id the feed drops just stops
- * matching its alias.
+ * Names riders use that the feed does not: popular and old names, and the
+ * airport by its acronym. Keyed by stop id (the real ids from
+ * `/rail/stations`), because the feed's names are what is missing them. A
+ * stop id the feed drops simply stops matching.
  */
-const ALIASES: Record<string, string[]> = {
-  '37358': ['savidor', 'סבידור', 'tel aviv savidor', 'ת"א מרכז', 'tel aviv merkaz'],
+const STATION_ALIASES: Record<string, string[]> = {
+  '37358': ['savidor', 'סבידור', 'tel aviv savidor', 'tel aviv merkaz'],
   '37306': ['ben gurion airport', 'בן גוריון', 'נתבג', 'airport', 'נמל התעופה', 'שדה התעופה', 'مطار بن غوريون'],
-  '37350': ['tel aviv hashalom', 'azrieli', 'עזריאלי', 'תל אביב השלום'],
-  '37294': ['rishon lezion moshe dayan', 'ראשון לציון משה דיין', 'moshe dayan'],
-  '37298': ['rishon lezion harishonim', 'ראשון לציון הראשונים'],
-  '42286': ['jerusalem yitzhak navon', 'ירושלים', 'jerusalem'],
+  '37350': ['azrieli', 'עזריאלי', 'tel aviv hashalom', 'תל אביב השלום'],
+  '37294': ['rishon lezion moshe dayan', 'moshe dayan'],
+  '37298': ['rishon lezion harishonim'],
+  '42286': ['yitzhak navon'],
   '37380': ['haifa hashmona', 'השמונה'],
+  '37376': ['hof hacarmel', 'haifa hof hacarmel', 'carmel beach', 'חיפה חוף הכרמל'],
   '37394': ['modiin center', 'מודיעין'],
   '37396': ['modiin outskirts'],
-  '37312': ['beer sheva center'],
   '37384': ['akko', 'acco'],
-  '37362': ['herzliya'],
   '37370': ['caesarea'],
   '37316': ['kiryat gat'],
   '37354': ['kiryat arye'],
   '37392': ['kiryat haim'],
+  '41293': ['kiryat motzkin'],
 };
+
+/**
+ * Cities with more than one station, by every name a rider may start with:
+ * typing the city finds all of its stations, whatever the feed calls each
+ * one ("Carmel Beach" never says Haifa). Ids from `/rail/stations`.
+ */
+const CITY_STATIONS: { names: string[]; ids: string[] }[] = [
+  // Haifa: Center HaShmona, Hof HaCarmel, Bat Galim, Merkazit HaMifrats (both
+  // platforms), Hutzot HaMifrats.
+  { names: ['haifa', 'חיפה', 'حيفا'], ids: ['37380', '37376', '37378', '42507', '37388', '37386'] },
+  // Tel Aviv: Savidor Center, HaShalom, University, HaHagana.
+  { names: ['tel aviv', 'תל אביב', 'ת"א', 'تل أبيب'], ids: ['37358', '37350', '37360', '37292'] },
+  { names: ['beer sheva', 'beer sheba', 'באר שבע', 'بئر السبع'], ids: ['37312', '37314'] },
+  { names: ['rishon lezion', 'rishon', 'ראשון לציון', 'ראשלצ', 'ريشون'], ids: ['37294', '37298'] },
+  { names: ['ashdod', 'אשדוד', 'أسدود'], ids: ['37326'] },
+  { names: ['herzliya', 'herzliyya', 'הרצליה', 'هرتسليا'], ids: ['37362'] },
+  { names: ['jerusalem', 'ירושלים', 'القدس'], ids: ['42286'] },
+  // The Krayot north of Haifa: Kiryat Motzkin and Kiryat Haim.
+  { names: ['krayot', 'הקריות', 'קריות'], ids: ['41293', '37392'] },
+];
+
+const ALIASES: Record<string, string[]> = (() => {
+  const out: Record<string, string[]> = {};
+  for (const [id, names] of Object.entries(STATION_ALIASES)) out[id] = [...names];
+  for (const city of CITY_STATIONS) {
+    for (const id of city.ids) out[id] = [...(out[id] ?? []), ...city.names];
+  }
+  return out;
+})();
 
 /**
  * A name reduced to what a rider would type: no case, no accents or niqqud,

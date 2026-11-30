@@ -1,4 +1,5 @@
 import { beforeEach, expect, jest, test } from '@jest/globals';
+import { act } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Stack } from 'expo-router';
 
@@ -6,7 +7,7 @@ import type { RailJourney, RailStation } from '@/api/rail-types';
 import TrainJourneyScreen from '@/app/trains/journey';
 import TrainsScreen from '@/app/trains/index';
 import TrainStationPickerScreen from '@/app/trains/station-picker';
-import { formatCalendarDay, formatClockTime, formatDurationMinutes } from '@/lib/format';
+import { formatCalendarDay, formatIsraelClockTime } from '@/lib/format';
 import { addDaysYmd, israelYmd } from '@/lib/israel-time';
 import { BEERSHEVA, HAIFA, LOD, SAVIDOR, TrainProviders, isoAt, isoFromNow, railJourney, railLeg } from '@/test-utils/rail';
 import { fireEvent, renderRouter, screen } from '@/test-utils/render';
@@ -17,13 +18,13 @@ jest.mock('@/api/client', () => ({
   apiGet: (path: string, params?: Params) => mockApiGet(path, params),
   ApiError: class ApiError extends Error {
     statusCode: number;
-    constructor(status: number, code: string) {
-      super(code);
+    constructor(status: number, code: string, message?: string) {
+      super(message ?? code);
       this.statusCode = status;
     }
   },
 }));
-const { ApiError } = jest.requireMock<{ ApiError: new (statusCode: number, code: string) => Error }>('@/api/client');
+const { ApiError } = jest.requireMock<{ ApiError: new (statusCode: number, code: string, message?: string) => Error }>('@/api/client');
 jest.mock('expo-location', () => ({
   getForegroundPermissionsAsync: async () => ({ status: 'denied' }),
   getLastKnownPositionAsync: async () => null,
@@ -31,14 +32,18 @@ jest.mock('expo-location', () => ({
 
 const STATIONS: RailStation[] = [BEERSHEVA, HAIFA, LOD, SAVIDOR];
 
-/** The day each test serves, by the `departAfter` date asked for. */
+/** The day each test serves, by the `date` asked for. */
 let days: Record<string, RailJourney[] | 'outside'> = {};
+/** Stations the timetable answers 404 for, as if they left the feed. */
+let gone: string[] = [];
 
 function serve() {
   mockApiGet.mockImplementation(async (path, params = {}) => {
     if (path === '/rail/stations') return { stations: STATIONS };
-    const ymd = String(params.departAfter ?? '').slice(0, 10);
-    const day = days[ymd] ?? [];
+    for (const id of gone) {
+      if (params.from === id || params.to === id) throw new ApiError(404, 'not_found', `No rail station with id ${id}`);
+    }
+    const day = days[String(params.date)] ?? [];
     if (day === 'outside') throw new ApiError(422, 'date_outside_service_window');
     const from = STATIONS.find((s) => s.stopId === params.from)!;
     const to = STATIONS.find((s) => s.stopId === params.to)!;
@@ -73,7 +78,19 @@ beforeEach(async () => {
   await AsyncStorage.clear();
   mockApiGet.mockReset();
   days = {};
+  gone = [];
   serve();
+});
+
+async function storedRecent(): Promise<unknown[]> {
+  const raw = await AsyncStorage.getItem('freebus.trainPairs.v1');
+  return raw === null ? [] : JSON.parse(raw).recent;
+}
+
+/** Past the screen's dwell before an answer counts as a recent route (1.5 s).
+ *  `renderRouter` runs on Jest's fake timers, so the clock is advanced. */
+const waitPastDwell = () => act(async () => {
+  jest.advanceTimersByTime(1700);
 });
 
 const soon = railJourney([railLeg(SAVIDOR, isoFromNow(20), HAIFA, isoFromNow(66))]);
@@ -84,13 +101,14 @@ test('the day opens with past trains dimmed above the next one, and the search b
   await open(`/trains?from=${SAVIDOR.stopId}&to=${HAIFA.stopId}`);
 
   expect(await screen.findByRole('header', { name: formatCalendarDay(today) })).toBeTruthy();
-  expect(screen.getByRole('button', { name: new RegExp(`^Departed 30 minutes ago, Departed ${formatClockTime(left.departureTime)}`) })).toBeTruthy();
-  expect(screen.getByRole('button', { name: new RegExp(`^Departs ${formatClockTime(soon.departureTime)}`) })).toBeTruthy();
+  expect(screen.getByRole('button', { name: new RegExp(`^Departed 30 minutes ago, Departed ${formatIsraelClockTime(left.departureTime)}`) })).toBeTruthy();
+  expect(screen.getByRole('button', { name: new RegExp(`^Departs ${formatIsraelClockTime(soon.departureTime)}`) })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'From: Tel Aviv Savidor Center' })).toBeTruthy();
   expect(screen.getByText('Times are scheduled. Check the station boards for platforms and delays.')).toBeTruthy();
 
-  const stored = JSON.parse((await AsyncStorage.getItem('freebus.trainPairs.v1'))!);
-  expect(stored.recent).toEqual([{ fromId: SAVIDOR.stopId, fromName: SAVIDOR.name, toId: HAIFA.stopId, toName: HAIFA.name }]);
+  expect(await storedRecent()).toEqual([]);
+  await waitPastDwell();
+  expect(await storedRecent()).toEqual([{ fromId: SAVIDOR.stopId, fromName: SAVIDOR.name, toId: HAIFA.stopId, toName: HAIFA.name }]);
 });
 
 test('a day with no trains says so and offers the next day that has some', async () => {
@@ -159,7 +177,7 @@ test('a row opens its journey: summary, legs, the change and the stops in betwee
   await fireEvent.press(await screen.findByRole('button', { name: /^Departs / }));
 
   expect(await screen.findByLabelText(
-    `Departs ${formatClockTime(journey.departureTime)} from Tel Aviv Savidor Center, arrives ${formatClockTime(journey.arrivalTime)} at Beer Sheva Center, ${formatDurationMinutes(79 * 60)}, Change at Lod`,
+    `Departs ${formatIsraelClockTime(journey.departureTime)} from Tel Aviv Savidor Center, arrives ${formatIsraelClockTime(journey.arrivalTime)} at Beer Sheva Center, 1 h 19 min, Change at Lod`,
   )).toBeTruthy();
   expect(screen.getByRole('header', { name: 'Train 123 towards Lod' })).toBeTruthy();
   expect(screen.getByLabelText('Change at Lod, 7 min to change trains')).toBeTruthy();
@@ -177,4 +195,40 @@ test('after the last train of today, a note offers the next trains instead of a 
   expect(await screen.findByText('No more trains today')).toBeTruthy();
   expect(await screen.findByRole('button', { name: `Next trains: ${formatCalendarDay(tomorrow, 'short')}` })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Next day' })).toBeNull();
+});
+
+test('a route left before its answer settles is not recorded as recent', async () => {
+  days[today] = [soon];
+  await open(`/trains?from=${SAVIDOR.stopId}&to=${HAIFA.stopId}`);
+  await screen.findByRole('header', { name: formatCalendarDay(today) });
+
+  // Straight on to another From: Savidor to Haifa was only a step on the way.
+  await fireEvent.press(screen.getByRole('button', { name: 'From: Tel Aviv Savidor Center' }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Lod' }));
+  await screen.findByRole('button', { name: 'From: Lod' });
+  await waitPastDwell();
+
+  expect(await storedRecent()).toEqual([{ fromId: LOD.stopId, fromName: LOD.name, toId: HAIFA.stopId, toName: HAIFA.name }]);
+});
+
+test('a station that left the feed asks for another station, once, without retrying', async () => {
+  gone = [HAIFA.stopId];
+  await open(`/trains?from=${SAVIDOR.stopId}&to=${HAIFA.stopId}`);
+
+  expect(await screen.findByText('Station no longer served')).toBeTruthy();
+  expect(mockApiGet.mock.calls.filter(([path]) => path === '/rail/timetable')).toHaveLength(1);
+  await fireEvent.press(screen.getByRole('button', { name: 'Choose station' }));
+  expect(await screen.findByPlaceholderText('Destination station')).toBeTruthy();
+});
+
+test('from an empty search, picking From opens the To list straight away', async () => {
+  days[today] = [soon];
+  await open('/trains');
+
+  await fireEvent.press(await screen.findByRole('button', { name: 'From: not chosen' }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Tel Aviv Savidor Center' }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Haifa Center HaShmona' }));
+
+  expect(await screen.findByRole('button', { name: 'From: Tel Aviv Savidor Center' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'To: Haifa Center HaShmona' })).toBeTruthy();
 });

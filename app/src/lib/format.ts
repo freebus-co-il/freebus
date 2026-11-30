@@ -50,6 +50,20 @@ export function formatClockTime(iso: string): string {
   return localeTime(new Date(iso));
 }
 
+/**
+ * A time on Israel's clock, whatever zone the phone is in: the train screens
+ * pick times on that clock (see `lib/israel-time`), so the rows must read on
+ * it too, or a picked 08:00 would open at a row reading 07:00.
+ */
+export function formatIsraelClockTime(iso: string): string {
+  const date = new Date(iso);
+  try {
+    return toWesternDigits(date.toLocaleTimeString(currentLocaleTag(), { ...clockOptions(), timeZone: 'Asia/Jerusalem' }));
+  } catch {
+    return localeTime(date);
+  }
+}
+
 /** A wall-clock time on the phone's clock, the same way `formatClockTime` reads one. */
 export function formatLocalTime(date: Date): string {
   return localeTime(date);

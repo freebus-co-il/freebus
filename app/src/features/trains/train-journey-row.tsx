@@ -3,9 +3,8 @@ import { StyleSheet, useWindowDimensions, View, type StyleProp, type ViewStyle }
 
 import type { RailJourney } from '@/api/rail-types';
 import { ListRow, Opacity, Space, Tag, Text } from '@/design-system';
-import { formatClockTime, formatDurationMinutes } from '@/lib/format';
 
-import { countdownText, FACTS_SEPARATOR, journeyFacts, journeyRowLabel, type RowTags } from './journey-copy';
+import { countdownText, FACTS_SEPARATOR, formatTrainDuration, formatTrainTime, journeyFacts, journeyRowLabel, type RowTags } from './journey-copy';
 import { delayMinutes, hasTightChange } from './journey-facts';
 import { TimePair } from './time-pair';
 
@@ -33,7 +32,7 @@ export function TrainJourneyRow({ journey, now, past, tags, onPress, style }: Tr
   const { t } = useTranslation();
   const { fontScale } = useWindowDimensions();
   const large = fontScale >= LARGE_TEXT_SCALE;
-  const duration = formatDurationMinutes(journey.durationSeconds);
+  const duration = formatTrainDuration(t, journey.durationSeconds);
   const delay = delayMinutes(journey);
   const predictedIso = journey.legs[0]?.realtime?.predictedDeparture ?? null;
   const countdown = countdownText(t, journey, now);
@@ -45,9 +44,9 @@ export function TrainJourneyRow({ journey, now, past, tags, onPress, style }: Tr
   const title = (
     <View style={[styles.titleLine, past && styles.dimmed]}>
       <TimePair
-        departure={formatClockTime(journey.departureTime)}
-        arrival={formatClockTime(journey.arrivalTime)}
-        predicted={delay !== null && predictedIso !== null ? formatClockTime(predictedIso) : null}
+        departure={formatTrainTime(journey.departureTime)}
+        arrival={formatTrainTime(journey.arrivalTime)}
+        predicted={delay !== null && predictedIso !== null ? formatTrainTime(predictedIso) : null}
         variant="title3"
         iconSize="sm"
         color={past ? 'textSecondary' : undefined}

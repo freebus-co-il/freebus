@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { searchFromParams } from './search-params';
-import { pickStation, type TrainSearch } from './train-search-context';
+import { clampToToday, pickStation, type TrainSearch } from './train-search-context';
 
 const now = new Date('2026-11-30T08:00:00+02:00');
 
@@ -45,4 +45,11 @@ test('picking the station in the other field swaps the two', () => {
 test('picking a new station fills only its field', () => {
   const s = pickStation(base, 'to', { id: 'c', name: 'C' });
   assert.deepEqual([s.from?.id, s.to?.id], ['a', 'c']);
+});
+
+test('a search left on a past day reads as today, with its time and focus cleared', () => {
+  const stale: TrainSearch = { ...base, dateYmd: '2026-11-29', timeMinutes: 480, mode: 'arriveBy', focusIso: '2026-11-29T06:00:00.000Z' };
+  assert.deepEqual(clampToToday(stale, '2026-11-30'), { ...base, dateYmd: '2026-11-30' });
+  const later = { ...base, dateYmd: '2026-12-01' };
+  assert.equal(clampToToday(later, '2026-11-30'), later);
 });

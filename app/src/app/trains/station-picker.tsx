@@ -48,8 +48,14 @@ export default function TrainStationPickerScreen() {
   }
 
   const close = () => (router.canGoBack() ? router.back() : router.replace('/trains'));
+  // With the other field still empty, the list for it follows straight on
+  // (spec 3.2: From, then To), in place of this one.
   const pick = (station: StationRef) => {
     search.pick(field, station);
+    if (other === null) {
+      router.replace({ pathname: '/trains/station-picker', params: { field: field === 'from' ? 'to' : 'from' } });
+      return;
+    }
     close();
   };
 

@@ -16,6 +16,9 @@ import { TrainSearchForm } from '@/features/trains/train-search-form';
 import { useNearestRailStation } from '@/features/trains/use-nearest-station';
 import { israelYmd } from '@/lib/israel-time';
 
+/** How long an answer stays on screen before its pair counts as searched. */
+const RECENT_DWELL_MS = 1500;
+
 /** A nearest station farther than this is not where the rider is starting. */
 const NEAREST_DEFAULT_MAX_METERS = 3000;
 
@@ -80,17 +83,34 @@ export default function TrainsScreen() {
     ? { fromId: from.id, fromName: from.name, toId: to.id, toName: to.name }
     : null;
 
-  // A search that answered becomes a recent route (PM 6), once per pair.
+  // A route becomes recent (PM 6) once the rider has actually looked at its
+  // answer: it stayed on screen a moment, or they opened a train or starred
+  // it. Not on every intermediate pair while they are still choosing.
   const recorded = useRef<TrainPair | null>(null);
+  const recordOnce = (p: TrainPair) => {
+    if (recorded.current && samePair(recorded.current, p) && recorded.current.fromId === p.fromId) return;
+    recorded.current = p;
+    pairs.recordRecent(p);
+  };
   const answered = query.isSuccess && query.data.from.stopId === search.from?.id && query.data.to.stopId === search.to?.id;
+  const viewedPair = answered ? pair : null;
+  const viewedKey = viewedPair === null ? null : `${viewedPair.fromId}>${viewedPair.toId}`;
   useEffect(() => {
-    if (!answered || pair === null) return;
-    if (recorded.current && samePair(recorded.current, pair) && recorded.current.fromId === pair.fromId) return;
-    recorded.current = pair;
-    pairs.recordRecent(pair);
-  });
+    if (viewedPair === null) return;
+    const timer = setTimeout(() => recordOnce(viewedPair), RECENT_DWELL_MS);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewedKey]);
+
+  // A bare open (or a return) on a later day than the search was made shows
+  // today, not yesterday's list; see `refreshDay`.
+  useFocusEffect(useCallback(() => {
+    if (!fromLink) search.refreshDay();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fromLink]));
 
   // Opened with only a From (a station's entry), the To list follows once.
+  // A From picked on this screen chains from the picker itself.
   const chained = useRef(false);
   useFocusEffect(useCallback(() => {
     if (chained.current || !fromLink || !search.from || search.to) return;
@@ -99,16 +119,22 @@ export default function TrainsScreen() {
   }, [fromLink, search.from, search.to]));
 
   const openPicker = (field: StationField) => router.push({ pathname: '/trains/station-picker', params: { field } });
-  const openJourney = (journey: RailJourney) => router.push({
-    pathname: '/trains/journey',
-    params: { from: search.from!.id, to: search.to!.id, date: search.dateYmd, id: journey.id },
-  });
+  const openJourney = (journey: RailJourney) => {
+    if (viewedPair !== null) recordOnce(viewedPair);
+    router.push({
+      pathname: '/trains/journey',
+      params: { from: search.from!.id, to: search.to!.id, date: search.dateYmd, id: journey.id },
+    });
+  };
 
   const saved = pair !== null && pairs.isSaved(pair);
   const actions: HeaderAction[] = pair === null ? [] : [{
     icon: saved ? 'starFill' : 'star',
     accessibilityLabel: t(saved ? 'trains.unsave' : 'trains.save'),
-    onPress: () => pairs.toggleSaved(pair),
+    onPress: () => {
+      if (viewedPair !== null) recordOnce(viewedPair);
+      pairs.toggleSaved(pair);
+    },
   }];
 
   return (
@@ -124,7 +150,7 @@ export default function TrainsScreen() {
         onPickStation={openPicker}
         onSwap={search.swap}
         onSetDate={search.setDate}
-        onOpenDate={() => (Platform.OS === 'android' ? openTrainDatePicker(search.dateYmd, search.setDate) : setDateSheetOpen(true))}
+        onOpenDate={() => (Platform.OS === 'android' ? openTrainDatePicker(search.dateYmd, todayYmd, search.setDate) : setDateSheetOpen(true))}
         onOpenTime={() => setTimeSheetOpen(true)}
         onClearTime={() => search.setTime(null, 'departAfter')}
       />

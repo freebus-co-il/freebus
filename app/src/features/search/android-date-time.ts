@@ -1,8 +1,12 @@
 import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 
-/** Android's date dialog alone. */
-export function openAndroidDate(initial: Date, onPicked: (date: Date) => void) {
-  DateTimePickerAndroid.open({ value: initial, mode: 'date', onValueChange: (_event, picked) => onPicked(picked) });
+/** Android's date dialog alone, optionally bounded. */
+export function openAndroidDate(
+  initial: Date,
+  onPicked: (date: Date) => void,
+  bounds: { minimumDate?: Date; maximumDate?: Date } = {},
+) {
+  DateTimePickerAndroid.open({ value: initial, mode: 'date', ...bounds, onValueChange: (_event, picked) => onPicked(picked) });
 }
 
 /** Android's time dialog alone. */

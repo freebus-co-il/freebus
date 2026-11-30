@@ -1,16 +1,34 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AccessibilityInfo, StyleSheet, View } from 'react-native';
 
+import { useRailStations } from '@/api/rail';
 import { Banner, Icon, Layout, LeadingIcon, ListRow, ListSection } from '@/design-system';
-import { pairKey, reversePair } from '@/features/trains/train-pairs';
+import { pairKey, reversePair, type TrainPair } from '@/features/trains/train-pairs';
 import { useTrainPairs } from '@/features/trains/train-pairs-context';
 
 import type { HomeWidgetContext } from '../../registry';
 
 import { DEFAULT_TRAINS_OPTIONS, shownPairs, type TrainsWidgetOptions } from './trains-options';
 import { TrainPairRow } from './trains-pair-row';
+
+/**
+ * A stored route names its stations in the language it was saved in; the
+ * station list names them in the app's language now. The stored names stand
+ * in until the list has loaded, or for a station it no longer has.
+ */
+function useCurrentNames(): (pair: TrainPair) => TrainPair {
+  const { data: stations } = useRailStations();
+  return useMemo(() => {
+    const names = new Map((stations ?? []).map((station) => [station.stopId, station.name]));
+    return (pair: TrainPair) => ({
+      ...pair,
+      fromName: names.get(pair.fromId) ?? pair.fromName,
+      toName: names.get(pair.toId) ?? pair.toName,
+    });
+  }, [stations]);
+}
 
 /**
  * The rider's train routes, saved ones first and then recent searches, each
@@ -31,11 +49,12 @@ export function TrainsWidget({ options = DEFAULT_TRAINS_OPTIONS }: {
   const { t } = useTranslation();
   const { saved, recent, ready } = useTrainPairs();
   const [reversed, setReversed] = useState<ReadonlySet<string>>(() => new Set());
+  const named = useCurrentNames();
 
   // Stored routes load in a moment; the empty state must not flash first.
   if (!ready) return null;
 
-  const shown = shownPairs(saved, recent, options);
+  const shown = shownPairs(saved, recent, options).map((item) => ({ ...item, pair: named(item.pair) }));
   const openSearch = () => router.push('/trains');
 
   if (shown.length === 0) {

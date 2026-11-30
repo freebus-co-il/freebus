@@ -957,6 +957,10 @@
     "a11yChipTrain": "قطار الساعة {{time}}",
     "a11yChipHint": "يفتح جدول اليوم عند هذا القطار",
     "a11yWidgetRow": "{{route}}. القطارات التالية {{times}}. {{facts}}",
-    "a11yWidgetRowHint": "يفتح جدول اليوم. اضغط مطولًا للإزالة."
+    "a11yWidgetRowHint": "يفتح جدول اليوم. اضغط مطولًا للإزالة.",
+    "durationHours": "{{hours}} س",
+    "durationHoursMinutes": "{{hours}} س {{minutes}} د",
+    "stationGoneTitle": "المحطة لم تعد تُخدم",
+    "stationGoneMessage": "إحدى هاتين المحطتين لم تعد في جدول القطارات. اختر محطة أخرى."
   }
 }

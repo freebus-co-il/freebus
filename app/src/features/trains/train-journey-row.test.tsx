@@ -1,6 +1,6 @@
 import { expect, jest, test } from '@jest/globals';
 
-import { formatClockTime } from '@/lib/format';
+import { formatIsraelClockTime } from '@/lib/format';
 import { HAIFA, LOD, SAVIDOR, isoFromNow, railJourney, railLeg } from '@/test-utils/rail';
 import { fireEvent, render, screen } from '@/test-utils/render';
 
@@ -16,7 +16,7 @@ test('an upcoming direct train reads as one sentence with its countdown', async 
   await render(<TrainJourneyRow journey={journey} now={new Date()} past={false} tags={{ arrivesFirst: true, lastInTime: null }} onPress={onPress} />);
 
   const row = screen.getByRole('button', {
-    name: `Departs ${formatClockTime(dep)}, arrives ${formatClockTime(arr)}, 46 min, Direct, Train 123, towards Haifa Center HaShmona, leaves in 9 minutes, Arrives first`,
+    name: `Departs ${formatIsraelClockTime(dep)}, arrives ${formatIsraelClockTime(arr)}, 46 min, Direct, Train 123, towards Haifa Center HaShmona, leaves in 9 minutes, Arrives first`,
   });
   expect(screen.getByText('in 9 min')).toBeTruthy();
   await fireEvent.press(row);

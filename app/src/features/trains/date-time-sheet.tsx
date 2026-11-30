@@ -6,7 +6,7 @@ import { Platform, StyleSheet, View } from 'react-native';
 import { Button, Layout, ListRow, ListSection, SegmentedControl, Sheet, Space, Text, useScheme } from '@/design-system';
 import { openAndroidDate, openAndroidTime } from '@/features/search/android-date-time';
 import { formatLocalTime } from '@/lib/format';
-import { addDaysYmd } from '@/lib/israel-time';
+import { addDaysYmd, israelMinutesOfDay } from '@/lib/israel-time';
 
 import type { TrainTimeMode } from './train-search-context';
 
@@ -19,10 +19,19 @@ function dateOfMinutes(minutes: number): Date {
 
 const minutesOfDate = (date: Date) => date.getHours() * 60 + date.getMinutes();
 
-/** The time a rider means by "now", for opening the picker on it. */
+/** "Now" on Israel's clock, the clock every train time is read on. */
 function minutesNow(): number {
-  return minutesOfDate(new Date());
+  return israelMinutesOfDay();
 }
+
+/**
+ * The native pickers' own heights (UIKit's wheel, and the inline calendar
+ * with its month header). Given to them explicitly: unsized, they report a
+ * smaller height than they draw, the sheet sizes itself to that, and the
+ * picker, the reset button and Done end up below the screen's edge.
+ */
+const TIME_WHEEL_HEIGHT = 216;
+const INLINE_CALENDAR_HEIGHT = 340;
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const ymdOfDate = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
@@ -113,6 +122,7 @@ export function TrainTimeSheet({ visible, onClose, timeMinutes, mode, isToday, o
             value={dateOfMinutes(draftMinutes)}
             mode="time"
             display="spinner"
+            style={styles.wheel}
             // The app's scheme, not the phone's; see `TripTimePicker`.
             themeVariant={scheme}
             onValueChange={(_event, date) => setDraftMinutes(minutesOfDate(date))}
@@ -144,6 +154,8 @@ type DateSheetProps = {
  *  month ahead, and a day past it answers with its own empty state. */
 const DATE_PICKER_DAYS_AHEAD = 60;
 
+const lastPickableYmd = (todayYmd: string) => addDaysYmd(todayYmd, DATE_PICKER_DAYS_AHEAD);
+
 /** iOS: an inline calendar in a sheet. Android opens its own dialog instead;
  *  see `openTrainDatePicker`. */
 export function TrainDateSheet({ visible, onClose, dateYmd, todayYmd, onPick }: DateSheetProps) {
@@ -156,9 +168,10 @@ export function TrainDateSheet({ visible, onClose, dateYmd, todayYmd, onPick }: 
           value={dateOfYmd(dateYmd)}
           mode="date"
           display="inline"
+          style={styles.calendar}
           themeVariant={scheme}
           minimumDate={dateOfYmd(todayYmd)}
-          maximumDate={dateOfYmd(addDaysYmd(todayYmd, DATE_PICKER_DAYS_AHEAD))}
+          maximumDate={dateOfYmd(lastPickableYmd(todayYmd))}
           onValueChange={(_event, date) => {
             onPick(ymdOfDate(date));
             onClose();
@@ -169,8 +182,12 @@ export function TrainDateSheet({ visible, onClose, dateYmd, todayYmd, onPick }: 
   );
 }
 
-export function openTrainDatePicker(dateYmd: string, onPick: (dateYmd: string) => void) {
-  openAndroidDate(dateOfYmd(dateYmd), (date) => onPick(ymdOfDate(date)));
+/** Android: its own date dialog, with the same bounds as the iOS calendar. */
+export function openTrainDatePicker(dateYmd: string, todayYmd: string, onPick: (dateYmd: string) => void) {
+  openAndroidDate(dateOfYmd(dateYmd), (date) => onPick(ymdOfDate(date)), {
+    minimumDate: dateOfYmd(todayYmd),
+    maximumDate: dateOfYmd(lastPickableYmd(todayYmd)),
+  });
 }
 
 const styles = StyleSheet.create({
@@ -181,4 +198,6 @@ const styles = StyleSheet.create({
   done: {
     flex: 1,
   },
+  wheel: { height: TIME_WHEEL_HEIGHT },
+  calendar: { height: INLINE_CALENDAR_HEIGHT },
 });

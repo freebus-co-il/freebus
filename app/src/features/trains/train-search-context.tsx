@@ -47,7 +47,18 @@ type TrainSearchValue = TrainSearch & {
   swap(): void;
   setDate(dateYmd: string): void;
   setTime(timeMinutes: number | null, mode: TrainTimeMode): void;
+  /** Moves a search left on an earlier day to today, clearing its time. */
+  refreshDay(): void;
 };
+
+/**
+ * The search as of today: one left on a day that has passed (the app kept
+ * running overnight) reads as today with no time, never as yesterday's list.
+ */
+export function clampToToday(search: TrainSearch, todayYmd: string): TrainSearch {
+  if (search.dateYmd >= todayYmd) return search;
+  return { ...search, dateYmd: todayYmd, timeMinutes: null, mode: 'departAfter', focusIso: null };
+}
 
 const TrainSearchContext = createContext<TrainSearchValue | null>(null);
 
@@ -56,15 +67,17 @@ const TrainSearchContext = createContext<TrainSearchValue | null>(null);
  * picker it pushes, which writes its answer here and goes back.
  */
 export function TrainSearchProvider({ children }: { children: ReactNode }) {
-  const [search, setSearch] = useState<TrainSearch>(emptyTrainSearch);
+  const [stored, setSearch] = useState<TrainSearch>(emptyTrainSearch);
+  const search = clampToToday(stored, israelYmd());
   const value: TrainSearchValue = {
     ...search,
+    refreshDay: () => setSearch((s) => clampToToday(s, israelYmd())),
     reset: setSearch,
     pick: (field, station) => setSearch((s) => pickStation(s, field, station)),
     setStations: (from, to) => setSearch((s) => ({ ...s, from, to, focusIso: null })),
     swap: () => setSearch((s) => ({ ...s, from: s.to, to: s.from, focusIso: null })),
-    setDate: (dateYmd) => setSearch((s) => ({ ...s, dateYmd, focusIso: null })),
-    setTime: (timeMinutes, mode) => setSearch((s) => ({ ...s, timeMinutes, mode, focusIso: null })),
+    setDate: (dateYmd) => setSearch((s) => ({ ...clampToToday(s, israelYmd()), dateYmd, focusIso: null })),
+    setTime: (timeMinutes, mode) => setSearch((s) => ({ ...clampToToday(s, israelYmd()), timeMinutes, mode, focusIso: null })),
   };
   return <TrainSearchContext.Provider value={value}>{children}</TrainSearchContext.Provider>;
 }

@@ -5,19 +5,26 @@ import { StyleSheet, View } from 'react-native';
 
 import type { RailJourney, RailLeg } from '@/api/rail-types';
 import { Collapsible } from '@/components/collapsible';
-import { Card, Icon, Layout, LeadingIcon, ListRow, ListSection, Space, Tag, Text } from '@/design-system';
+import { Card, Icon, Layout, LeadingIcon, ListRow, ListSection, Space, Tag, Text, useColors, useScheme } from '@/design-system';
 import { formatHeadsign } from '@/features/results/itinerary-facts';
 import { StopSpineRow } from '@/features/lines/stop-spine';
-import { formatCalendarDay, formatClockTime, formatDurationMinutes } from '@/lib/format';
+import { formatCalendarDay } from '@/lib/format';
 import { routeColor } from '@/lib/route-color';
 
-import { changesText, countdownText, FACTS_SEPARATOR } from './journey-copy';
+import { changesText, countdownText, FACTS_SEPARATOR, formatTrainDuration, formatTrainTime } from './journey-copy';
 import { changeWaits, delayMinutes, TIGHT_CHANGE_SECONDS } from './journey-facts';
 import { IntermediateStopsRow } from './intermediate-stops-row';
 import { TimePair } from './time-pair';
 
-/** Israel Railways' operator colour, as `/run/[tripId]` draws a train's spine. */
+/** Israel Railways' operator colour, as `/run/[tripId]` draws a train's spine.
+ *  Light only: the navy is all but invisible on a dark card, so dark mode
+ *  draws the spine in a secondary ink instead. */
 const RAIL_COLOR = routeColor({ agencyId: '2' });
+
+function useSpineColor(): string {
+  const colors = useColors();
+  return useScheme() === 'dark' ? colors.textSecondary : RAIL_COLOR;
+}
 
 /**
  * One train journey, leg by leg: a summary card, each train's calls on the
@@ -29,9 +36,9 @@ export function TrainJourneyDetail({ journey, dateYmd, now }: { journey: RailJou
   const waits = changeWaits(journey);
   const countdown = countdownText(t, journey, now);
   const delay = delayMinutes(journey);
-  const dep = formatClockTime(journey.departureTime);
-  const arr = formatClockTime(journey.arrivalTime);
-  const duration = formatDurationMinutes(journey.durationSeconds);
+  const dep = formatTrainTime(journey.departureTime);
+  const arr = formatTrainTime(journey.arrivalTime);
+  const duration = formatTrainDuration(t, journey.durationSeconds);
   const changes = changesText(t, journey);
   const first = journey.legs[0]!;
   const last = journey.legs[journey.legs.length - 1]!;
@@ -86,12 +93,13 @@ export function TrainJourneyDetail({ journey, dateYmd, now }: { journey: RailJou
 function LegSection({ leg }: { leg: RailLeg }) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
+  const color = useSpineColor();
   const station = leg.headsign === null ? leg.to.name : formatHeadsign(leg.headsign);
   const title = leg.trainNumber === null
     ? t('trains.legTitleNoNumber', { station })
     : t('trains.legTitle', { number: leg.trainNumber, station });
-  const boardTime = formatClockTime(leg.from.departureTime);
-  const alightTime = formatClockTime(leg.to.arrivalTime);
+  const boardTime = formatTrainTime(leg.from.departureTime);
+  const alightTime = formatTrainTime(leg.to.arrivalTime);
 
   return (
     <ListSection title={title}>
@@ -99,18 +107,18 @@ function LegSection({ leg }: { leg: RailLeg }) {
         <View accessible accessibilityLabel={t('trains.a11yBoard', { station: leg.from.name, time: boardTime })}>
           <StopSpineRow
             stop={{ key: leg.from.stopId, name: leg.from.name, time: leg.from.departureTime }}
-            color={RAIL_COLOR} boarding first last={false} passed={false}
+            color={color} boarding first last={false} passed={false} formatTime={formatTrainTime}
           />
         </View>
         {leg.stops.length > 0 && (
           <>
-            <IntermediateStopsRow count={leg.stops.length} color={RAIL_COLOR} expanded={expanded} onPress={() => setExpanded((e) => !e)} />
+            <IntermediateStopsRow count={leg.stops.length} color={color} expanded={expanded} onPress={() => setExpanded((e) => !e)} />
             <Collapsible open={expanded}>
               {leg.stops.map((stop) => (
-                <View key={stop.stopId} accessible accessibilityLabel={`${stop.name}, ${formatClockTime(stop.departureTime)}`}>
+                <View key={stop.stopId} accessible accessibilityLabel={`${stop.name}, ${formatTrainTime(stop.departureTime)}`}>
                   <StopSpineRow
                     stop={{ key: stop.stopId, name: stop.name, time: stop.departureTime }}
-                    color={RAIL_COLOR} boarding={false} first={false} last={false} passed={false}
+                    color={color} boarding={false} first={false} last={false} passed={false} formatTime={formatTrainTime}
                   />
                 </View>
               ))}
@@ -120,7 +128,7 @@ function LegSection({ leg }: { leg: RailLeg }) {
         <View accessible accessibilityLabel={t('trains.a11yAlight', { station: leg.to.name, time: alightTime })}>
           <StopSpineRow
             stop={{ key: leg.to.stopId, name: leg.to.name, time: leg.to.arrivalTime }}
-            color={RAIL_COLOR} boarding first={false} last passed={false}
+            color={color} boarding first={false} last passed={false} formatTime={formatTrainTime}
           />
         </View>
       </View>
@@ -140,7 +148,9 @@ function ChangeRow({ station, waitSeconds }: { station: string; waitSeconds: num
       <ListRow
         leading={<LeadingIcon><Icon name="time" size="sm" color={tight ? 'warning' : 'textPrimary'} /></LeadingIcon>}
         title={<Text variant="callout" emphasized>{title}</Text>}
-        subtitle={tight ? `${wait}. ${t('trains.tightChangeHint')}` : wait}
+        // A node, not a string: a string subtitle stops at two lines, and the
+        // tight-change hint must be read whole.
+        subtitle={<Text variant="footnote" color="textSecondary">{tight ? `${wait}. ${t('trains.tightChangeHint')}` : wait}</Text>}
         trailing={tight ? <Tag label={t('trains.tightChange')} tone="warning" icon="warning" /> : undefined}
         accessibilityLabel={label}
       />

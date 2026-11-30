@@ -2,28 +2,29 @@ import { router } from 'expo-router';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Alert, StyleSheet, View } from 'react-native';
-import Animated, { LinearTransition } from 'react-native-reanimated';
+import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { ApiError } from '@/api/client';
 import { useNextTrains } from '@/api/rail';
 import type { RailJourney } from '@/api/rail-types';
 import { Chip, Icon, IconButton, ListRow, Motion, Radius, Size, Skeleton, Space, Text, useReduceMotion } from '@/design-system';
 import { LEAVE_COUNTDOWN_MAX_MINUTES, minutesUntil } from '@/features/results/itinerary-facts';
+import { changesText, FACTS_SEPARATOR } from '@/features/trains/journey-copy';
+import { PairTitle } from '@/features/trains/pair-title';
 import { reversePair, type TrainPair } from '@/features/trains/train-pairs';
 import { useTrainPairs } from '@/features/trains/train-pairs-context';
 import { useNow } from '@/hooks/use-now';
 import { formatClockTime, formatDurationMinutes } from '@/lib/format';
 
-import { chipJourneys, daysUntilDeparture, departureYmd, TRAIN_CHIPS } from './trains-departures';
+import { chipJourneys, daysUntilDeparture, departureYmd, TRAIN_CHIPS, TRAINS_REQUESTED } from './trains-departures';
 import type { ShownPair } from './trains-options';
+import { usePrefetchReverse } from './use-prefetch-reverse';
 
 /** Width of a loading chip: about one "07:12" chip, so the row keeps its
  *  shape when the times arrive. */
 const SKELETON_CHIP_WIDTH = 56;
 /** Height of the loading facts line: one footnote line. */
 const SKELETON_FACTS_HEIGHT = 12;
-
-const FACTS_SEPARATOR = ' · ';
 
 function routeName(t: TFunction, pair: TrainPair): string {
   return t('trains.routeName', { from: pair.fromName, to: pair.toName });
@@ -49,14 +50,6 @@ function useConfirmRemove() {
   };
 }
 
-/** "Direct", "Change at Lod", "2 changes". */
-function changesText(t: TFunction, journey: RailJourney): string {
-  if (journey.transfers === 0) return t('trains.direct');
-  const station = journey.legs[0]?.to.name;
-  if (journey.transfers === 1 && station !== undefined) return t('trains.changeAt', { station });
-  return t('trains.changes', { count: journey.transfers });
-}
-
 /** The chip's label: a clock time today, else the day it is on. */
 function chipLabel(t: TFunction, journey: RailJourney, now: Date, lang: string): string {
   const time = formatClockTime(journey.departureTime);
@@ -67,27 +60,20 @@ function chipLabel(t: TFunction, journey: RailJourney, now: Date, lang: string):
   return t('trains.chipDay', { day, time });
 }
 
-/** Mounted once this direction has loaded, so the reverse button finds the
- *  other direction already cached and answers at once. */
-function PrefetchReverse({ pair }: { pair: TrainPair }) {
-  useNextTrains(pair.toId, pair.fromId, TRAIN_CHIPS);
-  return null;
-}
-
-/** The route's two names, each its own view keyed by station, so reversing
- *  moves the names past each other rather than swapping their text. */
-function PairTitle({ pair, saved }: { pair: TrainPair; saved: boolean }) {
+/** The shared route title behind a saved route's star. Keyed by direction,
+ *  so reversing fades the new direction in (instant under Reduce Motion)
+ *  rather than changing the names in place unnoticed. */
+function RowTitle({ pair, saved }: { pair: TrainPair; saved: boolean }) {
   const reduceMotion = useReduceMotion();
-  const layout = reduceMotion ? undefined : LinearTransition.springify().duration(Motion.snappy.duration).dampingRatio(Motion.snappy.dampingRatio);
   return (
     <View style={styles.title}>
       {saved && <Icon name="starFill" size="xs" color="accent" />}
-      <Animated.View key={pair.fromId} layout={layout} style={styles.name}>
-        <Text variant="callout" emphasized numberOfLines={1}>{pair.fromName}</Text>
-      </Animated.View>
-      <Icon name="arrowForward" size="xs" color="textSecondary" />
-      <Animated.View key={pair.toId} layout={layout} style={styles.name}>
-        <Text variant="callout" emphasized numberOfLines={1}>{pair.toName}</Text>
+      <Animated.View
+        key={`${pair.fromId}>${pair.toId}`}
+        entering={reduceMotion ? undefined : FadeIn.duration(Motion.snappy.duration)}
+        style={styles.name}
+      >
+        <PairTitle from={pair.fromName} to={pair.toName} />
       </Animated.View>
     </View>
   );
@@ -107,8 +93,12 @@ export function TrainPairRow({ shown, reversed, onReverse }: {
   const now = useNow();
   const confirmRemove = useConfirmRemove();
   const pair = reversed ? reversePair(shown.pair) : shown.pair;
-  const query = useNextTrains(pair.fromId, pair.toId, TRAIN_CHIPS);
-  const gone = query.error instanceof ApiError && query.error.statusCode === 404;
+  // A route from a station to itself is never asked for (`useNextTrains`
+  // stays idle), so it reads as a station gone rather than loading forever.
+  const invalid = pair.fromId === '' || pair.toId === '' || pair.fromId === pair.toId;
+  const query = useNextTrains(pair.fromId, pair.toId, TRAINS_REQUESTED);
+  usePrefetchReverse(pair, TRAINS_REQUESTED, query.isSuccess && !invalid);
+  const gone = invalid || (query.error instanceof ApiError && query.error.statusCode === 404);
   const { journeys, laterDay } = chipJourneys(gone ? [] : (query.data ?? []), now);
   const loading = query.isPending && !gone;
   const route = routeName(t, pair);
@@ -149,7 +139,7 @@ export function TrainPairRow({ shown, reversed, onReverse }: {
       onLongPress={() => confirmRemove(shown, route)}
       accessibilityLabel={accessibilityLabel}
       accessibilityHint={gone ? undefined : t('trains.a11yWidgetRowHint')}
-      title={<PairTitle pair={pair} saved={shown.saved} />}
+      title={<RowTitle pair={pair} saved={shown.saved} />}
       trailing={
         <IconButton icon="swap" variant="plain" size="sm" color="textSecondary" accessibilityLabel={t('trains.reverse')} onPress={onReverse} />
       }
@@ -157,7 +147,6 @@ export function TrainPairRow({ shown, reversed, onReverse }: {
       accessory="none"
       subtitle={
         <View style={styles.subtitle}>
-          {query.isSuccess && <PrefetchReverse pair={pair} />}
           {loading ? (
             <View style={styles.chips}>
               {Array.from({ length: TRAIN_CHIPS }, (_, index) => (

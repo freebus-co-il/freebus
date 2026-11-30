@@ -35,6 +35,8 @@ type StopSpineRowProps = {
    *  page's stops are not navigable, so it passes nothing and the row
    *  renders as a plain View. */
   onPress?: () => void;
+  /** How the time reads; the phone's clock unless a surface pins another. */
+  formatTime?: (iso: string) => string;
 };
 
 /**
@@ -56,6 +58,7 @@ export function StopSpineRow({
   first,
   last,
   onPress,
+  formatTime = formatClockTime,
 }: StopSpineRowProps) {
   const colors = useColors();
   // A stop behind the rider's own: still on the line, no longer their part of it.
@@ -96,7 +99,7 @@ export function StopSpineRow({
 
         {stop.time !== null && (
           <Text variant="subheadline" emphasized={boarding} numeric>
-            {formatClockTime(stop.time)}
+            {formatTime(stop.time)}
           </Text>
         )}
       </View>

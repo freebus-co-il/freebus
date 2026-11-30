@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import type { RailJourney } from '@/api/rail-types';
 
-import { chipJourneys, departureYmd } from './trains-departures';
+import { chipJourneys, departureYmd, distinctDepartures } from './trains-departures';
 
 // Monday 30 November 2026, 22:00 in Israel (winter time, UTC+2).
 const NOW = new Date('2026-11-30T22:00:00+02:00');
@@ -40,4 +40,12 @@ test('a list of departed trains offers no chip', () => {
 test('the timetable day is the Israel date the train leaves on, whatever zone the phone is in', () => {
   // 00:20 on 1 December in Israel is still 30 November in UTC.
   assert.equal(departureYmd(leaving(140)), '2026-12-01');
+});
+
+test('of journeys leaving at the same time, the first to arrive is kept, then the one with fewer changes', () => {
+  const arriving = (id: string, minutes: number, transfers: number): RailJourney => ({
+    ...leaving(10), id, arrivalTime: new Date(NOW.getTime() + minutes * 60_000).toISOString(), transfers,
+  });
+  assert.deepEqual(ids(distinctDepartures([arriving('slow', 60, 0), arriving('fast', 50, 1), leaving(20)])), ['fast', '20']);
+  assert.deepEqual(ids(distinctDepartures([arriving('two', 50, 2), arriving('one', 50, 1)])), ['one']);
 });

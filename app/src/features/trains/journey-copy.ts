@@ -1,13 +1,25 @@
 import type { TFunction } from 'i18next';
 
 import type { RailJourney } from '@/api/rail-types';
-import { formatClockTime, formatDurationMinutes } from '@/lib/format';
+import { formatIsraelClockTime } from '@/lib/format';
 import { formatHeadsign, LEAVE_COUNTDOWN_MAX_MINUTES, leaveState, minutesUntil } from '@/features/results/itinerary-facts';
 
 import { changeStations, delayMinutes, hasTightChange } from './journey-facts';
 
 /** The app's separator between facts on one line (see `run/[tripId].tsx`). */
 export const FACTS_SEPARATOR = ' · ';
+
+/** A journey's length in one style throughout: "58 min", "1 h", "1 h 19 min". */
+export function formatTrainDuration(t: TFunction, seconds: number): string {
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return t('units.minutes', { value: minutes });
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest === 0 ? t('trains.durationHours', { hours }) : t('trains.durationHoursMinutes', { hours, minutes: rest });
+}
+
+/** A train time, on Israel's clock (see `formatIsraelClockTime`). */
+export const formatTrainTime = formatIsraelClockTime;
 
 /** "Direct", "Change at Lod", or "2 changes". */
 export function changesText(t: TFunction, journey: RailJourney): string {
@@ -49,8 +61,8 @@ export type RowTags = { arrivesFirst: boolean; lastInTime: string | null };
 
 /** The one sentence a screen reader hears for a row (design spec 2.8). */
 export function journeyRowLabel(t: TFunction, journey: RailJourney, now: Date, past: boolean, tags: RowTags): string {
-  const dep = formatClockTime(journey.departureTime);
-  const arr = formatClockTime(journey.arrivalTime);
+  const dep = formatTrainTime(journey.departureTime);
+  const arr = formatTrainTime(journey.arrivalTime);
   const parts: string[] = [];
   const delay = delayMinutes(journey);
   if (delay !== null) parts.push(t('trains.a11yDelayed', { count: delay }));
@@ -61,7 +73,7 @@ export function journeyRowLabel(t: TFunction, journey: RailJourney, now: Date, p
   } else {
     parts.push(t('trains.a11yDepartArrive', { dep, arr }));
   }
-  parts.push(formatDurationMinutes(journey.durationSeconds));
+  parts.push(formatTrainDuration(t, journey.durationSeconds));
   const [changes, ...rest] = journeyFacts(t, journey);
   parts.push(hasTightChange(journey) ? `${changes}, ${t('trains.tightChange')}` : changes!);
   parts.push(...rest);

@@ -51,7 +51,9 @@ export function promoteRecentPair(recent: readonly TrainPair[], p: TrainPair): T
 
 /**
  * A saved route turned to the direction just searched, with fresher names.
- * Returns the SAME array when nothing changed, so the caller can skip a write.
+ * Returns the SAME array when the route is not saved or already reads that
+ * way, so the saved list keeps its identity (and its consumers do not
+ * re-render) on a search that changes nothing about it.
  */
 export function orientSavedPair(saved: TrainPair[], p: TrainPair): TrainPair[] {
   const index = saved.findIndex((s) => samePair(s, p));

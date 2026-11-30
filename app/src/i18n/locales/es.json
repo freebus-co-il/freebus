@@ -834,6 +834,10 @@
     "a11yChipTrain": "Tren de las {{time}}",
     "a11yChipHint": "Abre el horario del día en este tren",
     "a11yWidgetRow": "{{route}}. Próximos trenes {{times}}. {{facts}}",
-    "a11yWidgetRowHint": "Abre el horario del día. Mantén pulsado para quitar."
+    "a11yWidgetRowHint": "Abre el horario del día. Mantén pulsado para quitar.",
+    "durationHours": "{{hours}} h",
+    "durationHoursMinutes": "{{hours}} h {{minutes}} min",
+    "stationGoneTitle": "La estación ya no tiene servicio",
+    "stationGoneMessage": "Una de estas estaciones ya no está en el horario de trenes. Elige otra estación."
   }
 }

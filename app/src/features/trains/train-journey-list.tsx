@@ -4,10 +4,10 @@ import { useTranslation } from 'react-i18next';
 import { AccessibilityInfo, FlatList, RefreshControl, StyleSheet, View, type ViewToken } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { isOffline, isOutsideServiceWindow, useNextTrainDay } from '@/api/rail';
+import { isOffline, isOutsideServiceWindow, isStationGone, useNextTrainDay } from '@/api/rail';
 import type { RailJourney, RailTimetableResponse } from '@/api/rail-types';
 import {
-  Banner, Button, EmptyState, GroupedItemSeparator, Icon, Layout, Skeleton, SkeletonRow, Space, Text,
+  Banner, Button, EmptyState, GroupedItemSeparator, Icon, Layout, Size, Skeleton, SkeletonRow, Space, Text, Type,
   useColors, useGroupedItemStyle, useReduceMotion,
 } from '@/design-system';
 import { useNow } from '@/hooks/use-now';
@@ -23,6 +23,15 @@ import { TrainJourneyRow } from './train-journey-row';
 const SKELETON_ROWS = 6;
 /** Arrive-by lands with two earlier options above the anchor (design spec 2.2). */
 const ARRIVE_BY_ROWS_ABOVE = 2;
+/** FlatList's own default first render, kept below the anchor too. */
+const DEFAULT_RENDER = 10;
+/** Long enough for the rows scrolled near to lay out before aiming again. */
+const SCROLL_RETRY_MS = 50;
+/** Room under the last row for the floating Now pill, so it never covers
+ *  "Next day" at the end of today's list. */
+const NOW_PILL_CLEARANCE = Size.control.sm + Space.lg * 2;
+/** The day title's placeholder is as tall as the title's own line. */
+const TITLE_SKELETON_HEIGHT = Type.subheadline.lineHeight;
 
 const ms = (iso: string) => new Date(iso).getTime();
 
@@ -70,29 +79,40 @@ export function TrainJourneyList(props: TrainJourneyListProps) {
   const empty = query.isSuccess && journeys.length === 0;
   const nextDay = useNextTrainDay(from?.id ?? null, to?.id ?? null, dateYmd, empty || allGone);
 
+  // Every scroll goes through here and checks the list as it is NOW: a
+  // delayed scroll can outlive the rows it was aimed at (To cleared, a new
+  // day loading), and `scrollToIndex` throws on an empty or shorter list.
   function scrollTo(index: number, animated: boolean) {
-    if (index < 0 || index >= journeys.length) return;
-    listRef.current?.scrollToIndex({ index, viewPosition: 0, animated });
+    const list = listRef.current;
+    const count = list?.props.data?.length ?? 0;
+    if (!list || count === 0 || index < 0 || index >= count) return;
+    list.scrollToIndex({ index, viewPosition: 0, animated });
   }
+
+  const pending = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const later = (run: () => void, delayMs: number) => {
+    pending.current.push(setTimeout(run, delayMs));
+  };
 
   // Re-anchored for each new question (stations, day, time, mode, a chosen
   // train), never for the background refetch, so a rider who scrolled away
-  // is not yanked back every minute.
+  // is not yanked back.
   const queryKey = [from?.id, to?.id, dateYmd, timeMinutes, mode, focusIso].join('|');
+  useEffect(() => () => {
+    pending.current.forEach(clearTimeout);
+    pending.current = [];
+  }, [queryKey]);
   const anchoredKey = useRef<string | null>(null);
+  const target = anchor === null ? 0 : anchor.arriveBy ? Math.max(0, anchor.index - ARRIVE_BY_ROWS_ABOVE) : anchor.index;
   useEffect(() => {
-    if (!query.isSuccess || anchoredKey.current === queryKey) return;
+    if (!query.isSuccess || !from || !to || anchoredKey.current === queryKey) return;
     anchoredKey.current = queryKey;
-    if (anchor !== null) {
-      const index = anchor.arriveBy ? Math.max(0, anchor.index - ARRIVE_BY_ROWS_ABOVE) : anchor.index;
-      // A jump, never an animation: the rider should not watch 40 rows fly by.
-      requestAnimationFrame(() => scrollTo(index, false));
-    }
-    if (from && to) {
-      AccessibilityInfo.announceForAccessibility(
-        t('trains.a11yShowing', { from: from.name, to: to.name, day: formatCalendarDay(dateYmd) }),
-      );
-    }
+    // A jump, never an animation: the rider should not watch 40 rows fly by.
+    // The first row keeps the day's title and "Previous day" in view.
+    later(() => (target === 0 ? listRef.current?.scrollToOffset({ offset: 0, animated: false }) : scrollTo(target, false)), 0);
+    AccessibilityInfo.announceForAccessibility(
+      t('trains.a11yShowing', { from: from.name, to: to.name, day: formatCalendarDay(dateYmd) }),
+    );
   });
 
   // Whether the next train is on screen, for the Now pill.
@@ -141,6 +161,18 @@ export function TrainJourneyList(props: TrainJourneyListProps) {
           />
         );
       }
+      if (isStationGone(query.error)) {
+        // The 404 names the id it did not find; pick that field to replace.
+        const field: StationField = query.error.message.includes(to.id) && !query.error.message.includes(from.id) ? 'to' : 'from';
+        return (
+          <EmptyState
+            icon="train"
+            title={t('trains.stationGoneTitle')}
+            message={t('trains.stationGoneMessage')}
+            action={{ label: t('trains.chooseStation'), onPress: () => props.onChooseStation(field) }}
+          />
+        );
+      }
       const offline = isOffline(query.error);
       return (
         <EmptyState
@@ -181,7 +213,7 @@ export function TrainJourneyList(props: TrainJourneyListProps) {
         </View>
       )}
       {from && to && (query.isLoading ? (
-        <View style={styles.sectionTitle}><Skeleton width="40%" height={14} /></View>
+        <View style={styles.sectionTitle}><Skeleton width="40%" height={TITLE_SKELETON_HEIGHT} /></View>
       ) : hasRows ? (
         <Text variant="subheadline" emphasized color="textSecondary" accessibilityRole="header" style={styles.sectionTitle}>
           {formatCalendarDay(dateYmd)}
@@ -207,6 +239,10 @@ export function TrainJourneyList(props: TrainJourneyListProps) {
       <FlatList
         ref={listRef}
         data={from && to ? journeys : []}
+        // Everything up to the anchor renders on the first pass, so its
+        // position is measured, not estimated, and it lands as the first
+        // fully visible row whatever the row heights.
+        initialNumToRender={Math.max(DEFAULT_RENDER, target + DEFAULT_RENDER)}
         keyExtractor={(journey) => journey.id}
         renderItem={({ item, index }) => (
           <TrainJourneyRow
@@ -222,14 +258,14 @@ export function TrainJourneyList(props: TrainJourneyListProps) {
         ListHeaderComponent={header}
         ListFooterComponent={footer}
         ListEmptyComponent={renderEmpty()}
-        contentContainerStyle={{ paddingTop: Space.xs, paddingBottom: Layout.sectionGap + insets.bottom }}
+        contentContainerStyle={{ paddingTop: Space.xs, paddingBottom: Layout.sectionGap + insets.bottom + (isToday ? NOW_PILL_CLEARANCE : 0) }}
         onViewableItemsChanged={onViewableItemsChanged}
         viewabilityConfig={VIEWABILITY}
         onScrollToIndexFailed={({ index, averageItemLength }) => {
-          // Rows vary with Dynamic Type, so the list cannot jump to an index
-          // it has not measured: go near it, then try once more.
+          // A row not yet measured cannot be scrolled to exactly: go near it so
+          // it renders and measures, then aim again.
           listRef.current?.scrollToOffset({ offset: averageItemLength * index, animated: false });
-          requestAnimationFrame(() => listRef.current?.scrollToIndex({ index, viewPosition: 0, animated: false }));
+          later(() => scrollTo(index, false), SCROLL_RETRY_MS);
         }}
         refreshControl={
           from && to ? (

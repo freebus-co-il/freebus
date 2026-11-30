@@ -4,6 +4,32 @@ import { daysBetweenYmd, israelYmd } from '@/lib/israel-time';
 /** Time chips per route: the next train, and two more to plan by. */
 export const TRAIN_CHIPS = 3;
 
+/** Trains asked for per route: twice the chips, because two journeys can
+ *  leave at the same minute (the same train, changing differently) and only
+ *  one chip shows per time. */
+export const TRAINS_REQUESTED = TRAIN_CHIPS * 2;
+
+/** Better of two journeys leaving together: the one that arrives first, and
+ *  on a tie the one with fewer changes. */
+function better(a: RailJourney, b: RailJourney): RailJourney {
+  const arrivalA = new Date(a.arrivalTime).getTime();
+  const arrivalB = new Date(b.arrivalTime).getTime();
+  if (arrivalA !== arrivalB) return arrivalA < arrivalB ? a : b;
+  return b.transfers < a.transfers ? b : a;
+}
+
+/** One journey per departure time, in departure order: a chip is a time to
+ *  be on the platform, and two chips saying "10:17" offer no choice. */
+export function distinctDepartures(journeys: readonly RailJourney[]): RailJourney[] {
+  const byTime = new Map<number, RailJourney>();
+  for (const journey of journeys) {
+    const time = new Date(journey.departureTime).getTime();
+    const kept = byTime.get(time);
+    byTime.set(time, kept === undefined ? journey : better(kept, journey));
+  }
+  return [...byTime.entries()].sort(([a], [b]) => a - b).map(([, journey]) => journey);
+}
+
 /** The Israel date a train leaves on: the day the timetable opens on for it. */
 export function departureYmd(journey: RailJourney): string {
   return israelYmd(new Date(journey.departureTime));
@@ -23,13 +49,13 @@ export type TrainChips = {
 };
 
 /**
- * The trains the chips show. A train that has already left is dropped, so
- * cached data kept through an outage never offers one. The chips stay on one
- * day: today's trains, or, when today has none left, only the first train of
+ * The trains the chips show, one per departure time (`distinctDepartures`).
+ * A train that has already left is dropped, so cached data kept through an
+ * outage never offers one. The chips stay on one day: today's trains, or, when today has none left, only the first train of
  * the next day with any (a Saturday night opens on Sunday morning).
  */
 export function chipJourneys(journeys: readonly RailJourney[], now: Date): TrainChips {
-  const upcoming = journeys.filter((journey) => new Date(journey.departureTime).getTime() >= now.getTime());
+  const upcoming = distinctDepartures(journeys).filter((journey) => new Date(journey.departureTime).getTime() >= now.getTime());
   const first = upcoming[0];
   if (first === undefined) return { journeys: [], laterDay: false };
   if (daysUntilDeparture(first, now) > 0) return { journeys: [first], laterDay: true };

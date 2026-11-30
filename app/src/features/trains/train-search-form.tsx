@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import {
@@ -138,7 +138,9 @@ export function TrainSearchForm(props: TrainSearchFormProps) {
           </Animated.View>
         </View>
       </Card>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll} contentContainerStyle={styles.chips}>
+      {/* Wrapped, not a sideways scroll: the time chip is the one riders
+          change most, and in English it fell off the screen's edge. */}
+      <View style={styles.chips}>
         <Chip label={t('trains.today')} selected={isToday} onPress={() => props.onSetDate(todayYmd)} />
         <Chip label={t('trains.tomorrow')} selected={dateYmd === tomorrowYmd} onPress={() => props.onSetDate(tomorrowYmd)} />
         <Chip
@@ -158,7 +160,7 @@ export function TrainSearchForm(props: TrainSearchFormProps) {
         {timeMinutes !== null && (
           <IconButton icon="close" variant="plain" size="sm" color="textSecondary" accessibilityLabel={t('trains.timeReset')} onPress={props.onClearTime} />
         )}
-      </ScrollView>
+      </View>
     </View>
   );
 }
@@ -184,6 +186,5 @@ const styles = StyleSheet.create({
     start: (PLACE_GLYPH - Border.default) / 2,
     width: Border.default,
   },
-  chipScroll: { flexGrow: 0 },
-  chips: { gap: Space.sm, paddingVertical: Space.md, alignItems: 'center' },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Space.sm, paddingVertical: Space.md, alignItems: 'center' },
 });

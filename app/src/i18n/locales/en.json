@@ -792,6 +792,10 @@
     "a11yChipTrain": "Train at {{time}}",
     "a11yChipHint": "Opens the day's timetable at this train",
     "a11yWidgetRow": "{{route}}. Next trains {{times}}. {{facts}}",
-    "a11yWidgetRowHint": "Opens the day's timetable. Touch and hold to remove."
+    "a11yWidgetRowHint": "Opens the day's timetable. Touch and hold to remove.",
+    "durationHours": "{{hours}} h",
+    "durationHoursMinutes": "{{hours}} h {{minutes}} min",
+    "stationGoneTitle": "Station no longer served",
+    "stationGoneMessage": "One of these stations isn't in the train timetable any more. Choose another station."
   }
 }
