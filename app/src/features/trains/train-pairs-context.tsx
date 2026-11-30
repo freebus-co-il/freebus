@@ -6,7 +6,7 @@ import { usePreferences } from '@/features/preferences/preferences-context';
 
 import { offerTrainsWidget } from './offer-widget';
 import {
-  EMPTY_TRAIN_PAIRS, orientSavedPair, parseStoredPairs, promoteRecentPair, samePair, serializePairs, toggleSavedPair,
+  EMPTY_TRAIN_PAIRS, parseStoredPairs, promoteRecentPair, samePair, serializePairs, toggleSavedPair,
   type TrainPair, type TrainPairsState,
 } from './train-pairs';
 
@@ -89,7 +89,6 @@ function useTrainPairsState(): TrainPairsValue {
     setState((current) => ({
       ...current,
       recent: promoteRecentPair(current.recent, p),
-      saved: orientSavedPair(current.saved, p),
     }));
   }
 

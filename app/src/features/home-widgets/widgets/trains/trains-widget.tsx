@@ -31,12 +31,11 @@ function useCurrentNames(): (pair: TrainPair) => TrainPair {
 }
 
 /**
- * The rider's train routes, saved ones first and then recent searches, each
- * with its next departures, and a last row into the full timetable.
+ * The rider's saved train routes, each with its next departures, and a last
+ * row into the full timetable. Each direction is its own saved route.
  *
- * Reversing a route lasts for this visit only: the direction a route is
- * stored in is the one the rider last searched, and a peek at the way back
- * is not a search.
+ * Reversing a route lasts for this visit only: it is a peek at the way back,
+ * and keeping the way back means starring it as its own route.
  *
  * Only on the page once the rider saves a route or adds it themselves; with
  * nothing to show, it says how to fill it rather than vanishing from a page
@@ -47,14 +46,14 @@ export function TrainsWidget({ options = DEFAULT_TRAINS_OPTIONS }: {
   context?: HomeWidgetContext;
 }) {
   const { t } = useTranslation();
-  const { saved, recent, ready } = useTrainPairs();
+  const { saved, ready } = useTrainPairs();
   const [reversed, setReversed] = useState<ReadonlySet<string>>(() => new Set());
   const named = useCurrentNames();
 
   // Stored routes load in a moment; the empty state must not flash first.
   if (!ready) return null;
 
-  const shown = shownPairs(saved, recent, options).map((item) => ({ ...item, pair: named(item.pair) }));
+  const shown = shownPairs(saved, options).map(named);
   const openSearch = () => router.push('/trains');
 
   if (shown.length === 0) {
@@ -72,13 +71,13 @@ export function TrainsWidget({ options = DEFAULT_TRAINS_OPTIONS }: {
   }
 
   function reverse(key: string) {
-    const item = shown.find((entry) => pairKey(entry.pair) === key);
+    const item = shown.find((entry) => pairKey(entry) === key);
     const next = new Set(reversed);
     if (next.has(key)) next.delete(key);
     else next.add(key);
     setReversed(next);
     if (item) {
-      const pair = next.has(key) ? reversePair(item.pair) : item.pair;
+      const pair = next.has(key) ? reversePair(item) : item;
       AccessibilityInfo.announceForAccessibility(t('trains.a11yReversed', { from: pair.fromName, to: pair.toName }));
     }
   }
@@ -86,8 +85,8 @@ export function TrainsWidget({ options = DEFAULT_TRAINS_OPTIONS }: {
   return (
     <ListSection title={t('homeWidgets.trainsTitle')} footer={t('trains.widgetRemoveHint')}>
       {shown.map((item) => {
-        const key = pairKey(item.pair);
-        return <TrainPairRow key={key} shown={item} reversed={reversed.has(key)} onReverse={() => reverse(key)} />;
+        const key = pairKey(item);
+        return <TrainPairRow key={key} saved={item} reversed={reversed.has(key)} onReverse={() => reverse(key)} />;
       })}
       <ListRow
         leading={<LeadingIcon><Icon name="search" size="sm" weight="medium" /></LeadingIcon>}

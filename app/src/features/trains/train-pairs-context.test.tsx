@@ -45,20 +45,21 @@ test('the first saved route puts the Trains widget first on a never-arranged hom
 
   await fireEvent.press(screen.getByRole('button', { name: 'star' }));
   expect(screen.getByText('saved:a>b')).toBeTruthy();
-  expect(screen.getByText('isSaved:true')).toBeTruthy();
+  // Saving A to B does not save the way back: each direction is its own route.
+  expect(screen.getByText('isSaved:false')).toBeTruthy();
   expect(screen.getByText('layout:trains,nearby')).toBeTruthy();
   const stored = JSON.parse((await AsyncStorage.getItem(STORAGE_KEY))!);
   expect(stored).toMatchObject({ saved: [ab], widgetOffered: true });
 });
 
-test('searching a saved route the other way turns it to that direction and records it', async () => {
+test('searching a saved route the other way records it as its own recent and leaves the saved one', async () => {
   await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify({ saved: [ab], recent: [ab], widgetOffered: true }));
   await render(<TrainPairsProvider><Probe /></TrainPairsProvider>);
   await screen.findByText('saved:a>b');
 
   await fireEvent.press(screen.getByRole('button', { name: 'search back' }));
-  expect(screen.getByText('saved:b>a')).toBeTruthy();
-  expect(screen.getByText('recent:b>a')).toBeTruthy();
+  expect(screen.getByText('saved:a>b')).toBeTruthy();
+  expect(screen.getByText('recent:b>a,a>b')).toBeTruthy();
 });
 
 test('an unreadable file shows nothing and is not overwritten until something is recorded', async () => {
